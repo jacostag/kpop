@@ -103,7 +103,14 @@ if(BUILD_TESTING)
   add_test(NAME test_kpop_core COMMAND test_kpop_core)
 endif()
 
+configure_file(
+  data/org.kde.kpop.desktop.in
+  ${CMAKE_CURRENT_BINARY_DIR}/org.kde.kpop.desktop
+  @ONLY
+)
+
 install(TARGETS kpop ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.kde.kpop.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES config/extensions.json DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY examples DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(FILES systemd/kpop.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})

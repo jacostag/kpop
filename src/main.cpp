@@ -1,6 +1,7 @@
 #include <QAction>
 #include <QApplication>
 #include <QDBusConnection>
+#include <QDBusInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
@@ -42,7 +43,23 @@ int main(int argc, char *argv[])
   app.setApplicationName(QStringLiteral("kpop"));
   app.setApplicationDisplayName(QStringLiteral("KPop"));
   app.setOrganizationDomain(QStringLiteral("kde.org"));
+  app.setDesktopFileName(QStringLiteral("org.kde.kpop"));
   app.setQuitOnLastWindowClosed(false);
+
+  // Single-instance guard: if kpop is already running, open its Settings window and exit
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (bus.isConnected() && !bus.registerService(QStringLiteral("org.kde.kpop"))) {
+    QDBusInterface existing(
+      QStringLiteral("org.kde.kpop"),
+      QStringLiteral("/KPop"),
+      QStringLiteral("org.kde.kpop.Daemon"),
+      bus
+    );
+    if (existing.isValid()) {
+      existing.call(QStringLiteral("openSettings"));
+    }
+    return 0;
+  }
 
   ConfigManager configManager;
   EiKeyInjector keyInjector;
@@ -58,8 +75,6 @@ int main(int argc, char *argv[])
   TrayController tray(&configManager, &monitor);
 
   // Register D-Bus object so the KWin 6 helper script can report cursorPos & active window class
-  QDBusConnection bus = QDBusConnection::sessionBus();
-  bus.registerService(QStringLiteral("org.kde.kpop"));
   bus.registerObject(
     QStringLiteral("/KPop"),
     &monitor,

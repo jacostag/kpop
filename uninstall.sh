@@ -14,7 +14,8 @@ kwriteconfig6 --file kwinrc --group Plugins --key "${KWIN_SCRIPT_ID}Enabled" fal
 kpackagetool6 --type=KWin/Script -r "${KWIN_SCRIPT_ID}" 2>/dev/null || true
 qdbus6 org.kde.KWin /KWin reconfigure || true
 
-echo "==> Removing installed binary"
+echo "==> Removing installed binary and desktop entry"
 rm -f "${HOME}/.local/bin/${APP_BIN}"
+rm -f "${HOME}/.local/share/applications/org.kde.${APP_BIN}.desktop"
 
 echo "Done. User configuration remains in ~/.config/${APP_BIN} if you want to keep your extensions."

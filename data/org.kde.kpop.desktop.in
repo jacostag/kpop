@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=KPop
+GenericName=Wayland Selection Bar
+Comment=Floating selection toolbar for KDE Plasma 6 Wayland
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/kpop
+Icon=edit-select-text
+Terminal=false
+Categories=Utility;KDE;
+StartupNotify=false
+SingleMainWindow=true
+Keywords=clipboard;selection;popclip;wayland;plasma;
