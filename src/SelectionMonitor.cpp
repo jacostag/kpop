@@ -3,7 +3,6 @@
 #include "ConfigManager.h"
 
 #include <KSystemClipboard>
-#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
@@ -69,7 +68,6 @@ void SelectionMonitor::applyConfig()
   m_autoPopupEnabled = s.autoPopupEnabled;
   m_triggerMode = s.triggerMode;
   m_shakeToTrigger = s.shakeToTrigger;
-  m_shakeSensitivity = s.shakeSensitivity;
   m_klipperFallbackEnabled = s.klipperFallback;
   m_minChars = s.minChars;
   m_maxChars = s.maxChars;
@@ -203,99 +201,20 @@ void SelectionMonitor::updatePointerContext(int x, int y, const QString &resourc
     }
     Q_EMIT recentWindowClassesChanged();
   }
+}
 
-  feedPointerSample(x, y, QDateTime::currentMSecsSinceEpoch());
+void SelectionMonitor::triggerFromShake(int x, int y, const QString &resourceClass)
+{
+  updatePointerContext(x, y, resourceClass);
+  if (isShakeEnabled() && isWindowAllowed()) {
+    triggerManually();
+  }
 }
 
 bool SelectionMonitor::isShakeEnabled() const
 {
   return m_autoPopupEnabled
     && (m_triggerMode == QStringLiteral("shake") || m_shakeToTrigger);
-}
-
-bool SelectionMonitor::feedPointerSample(int x, int y, qint64 nowMs)
-{
-  int minSwingPx = 28;
-  int requiredReversals = 4;
-  qint64 windowMs = 450;
-  qint64 cooldownMs = 800;
-
-  if (m_shakeSensitivity == QStringLiteral("high")) {
-    minSwingPx = 18;
-    requiredReversals = 3;
-    windowMs = 500;
-    cooldownMs = 700;
-  } else if (m_shakeSensitivity == QStringLiteral("low")) {
-    minSwingPx = 42;
-    requiredReversals = 5;
-    windowMs = 420;
-    cooldownMs = 900;
-  }
-
-  if (!m_hasLastSample || (nowMs - m_lastSampleMs) > windowMs) {
-    m_hasLastSample = true;
-    m_lastSampleX = x;
-    m_lastSampleY = y;
-    m_lastSampleMs = nowMs;
-    m_lastDirX = 0;
-    m_lastDirY = 0;
-    m_accumX = 0;
-    m_accumY = 0;
-    m_reversalTimestamps.clear();
-    return false;
-  }
-
-  const int dx = x - m_lastSampleX;
-  const int dy = y - m_lastSampleY;
-  m_lastSampleX = x;
-  m_lastSampleY = y;
-  m_lastSampleMs = nowMs;
-
-  auto updateAxis = [&](int delta, int &lastDir, int &accum) {
-    if (delta == 0) {
-      return;
-    }
-    const int sign = (delta > 0) ? 1 : -1;
-    if (lastDir == 0) {
-      accum += delta;
-      if (qAbs(accum) >= minSwingPx) {
-        lastDir = (accum > 0) ? 1 : -1;
-        accum = 0;
-      }
-    } else if (sign == lastDir) {
-      accum = 0;
-    } else {
-      accum += delta;
-      if (qAbs(accum) >= minSwingPx) {
-        lastDir = -lastDir;
-        accum = 0;
-        m_reversalTimestamps.append(nowMs);
-      }
-    }
-  };
-
-  updateAxis(dx, m_lastDirX, m_accumX);
-  updateAxis(dy, m_lastDirY, m_accumY);
-
-  while (!m_reversalTimestamps.isEmpty() && (nowMs - m_reversalTimestamps.first()) > windowMs) {
-    m_reversalTimestamps.removeFirst();
-  }
-
-  if (m_reversalTimestamps.size() >= requiredReversals
-      && (m_lastShakeTriggerMs == 0 || (nowMs - m_lastShakeTriggerMs) >= cooldownMs)) {
-    m_reversalTimestamps.clear();
-    m_lastDirX = 0;
-    m_lastDirY = 0;
-    m_accumX = 0;
-    m_accumY = 0;
-
-    if (isShakeEnabled() && isWindowAllowed()) {
-      m_lastShakeTriggerMs = nowMs;
-      triggerManually();
-      return true;
-    }
-  }
-  return false;
 }
 
 bool SelectionMonitor::acceptsTriggerMode(QClipboard::Mode mode) const

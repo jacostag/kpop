@@ -1,6 +1,6 @@
 # Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kpop-bin
-pkgver=0.1.0
+pkgver=0.1.1
 pkgrel=1
 pkgdesc="KDE Plasma 6 Wayland floating selection toolbar with libei paste-back (prebuilt binary)"
 arch=('x86_64')
@@ -13,6 +13,7 @@ depends=(
   'kguiaddons'
   'kglobalaccel'
   'knotifications'
+  'kconfig'
   'kcoreaddons'
   'kstatusnotifieritem'
   'kirigami'

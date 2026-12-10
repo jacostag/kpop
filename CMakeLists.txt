@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(kpop VERSION 0.1.0 LANGUAGES CXX)
+project(kpop VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -27,6 +27,7 @@ qt_policy(SET QTP0001 NEW)
 qt_policy(SET QTP0004 NEW)
 
 find_package(KF6 REQUIRED COMPONENTS
+  Config
   CoreAddons
   GlobalAccel
   GuiAddons
@@ -72,6 +73,7 @@ target_link_libraries(kpop PRIVATE
   Qt6::Quick
   Qt6::QuickControls2
   Qt6::DBus
+  KF6::ConfigCore
   KF6::CoreAddons
   KF6::GlobalAccel
   KF6::GuiAddons

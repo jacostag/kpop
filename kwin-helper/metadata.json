@@ -2,8 +2,9 @@
   "KPlugin": {
     "Id": "kwin-kpop-cursor-bridge",
     "Name": "KPop Cursor & Window Bridge",
-    "Description": "Reports workspace.cursorPos and active window resourceClass to kpop over D-Bus on Plasma 6 Wayland.",
-    "Version": "0.1.0",
+    "Description": "Reports workspace.cursorPos, active window resourceClass, and cursor shake gestures to kpop over D-Bus on Plasma 6 Wayland.",
+    "EnabledByDefault": true,
+    "Version": "0.1.1",
     "License": "GPL-3.0-or-later"
   },
   "KPackageStructure": "KWin/Script",

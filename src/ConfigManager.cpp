@@ -2,7 +2,13 @@
 
 #include <algorithm>
 
+#include <KConfigGroup>
+#include <KSharedConfig>
+
 #include <QColor>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -64,7 +70,58 @@ ConfigManager::ConfigManager(QObject *parent)
   });
 
   reload();
+  syncKWinBridgeConfig();
   refreshAutostartState();
+}
+
+void ConfigManager::syncKWinBridgeConfig() const
+{
+  auto kwinCfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
+  KConfigGroup plugins = kwinCfg->group(QStringLiteral("Plugins"));
+  plugins.writeEntry(QStringLiteral("kwin-kpop-cursor-bridgeEnabled"), true);
+
+  const bool shakeEnabled = m_settings.autoPopupEnabled
+    && (m_settings.triggerMode == QStringLiteral("shake") || m_settings.shakeToTrigger);
+
+  int reversals = 4;
+  int windowMs = 450;
+  int minDistancePx = 28;
+  int cooldownMs = 800;
+  if (m_settings.shakeSensitivity == QStringLiteral("high")) {
+    reversals = 3;
+    windowMs = 500;
+    minDistancePx = 18;
+    cooldownMs = 700;
+  } else if (m_settings.shakeSensitivity == QStringLiteral("low")) {
+    reversals = 5;
+    windowMs = 420;
+    minDistancePx = 42;
+    cooldownMs = 900;
+  }
+
+  KConfigGroup scriptCfg = kwinCfg->group(QStringLiteral("Script-kwin-kpop-cursor-bridge"));
+  scriptCfg.writeEntry(QStringLiteral("shakeEnabled"), shakeEnabled);
+  scriptCfg.writeEntry(QStringLiteral("reversals"), reversals);
+  scriptCfg.writeEntry(QStringLiteral("windowMs"), windowMs);
+  scriptCfg.writeEntry(QStringLiteral("minDistancePx"), minDistancePx);
+  scriptCfg.writeEntry(QStringLiteral("cooldownMs"), cooldownMs);
+  kwinCfg->sync();
+
+  QDBusMessage msg = QDBusMessage::createMethodCall(
+    QStringLiteral("org.kde.KWin"),
+    QStringLiteral("/KWin"),
+    QStringLiteral("org.kde.KWin"),
+    QStringLiteral("reconfigure")
+  );
+  QDBusConnection::sessionBus().asyncCall(msg);
+
+  QDBusMessage startMsg = QDBusMessage::createMethodCall(
+    QStringLiteral("org.kde.KWin"),
+    QStringLiteral("/Scripting"),
+    QStringLiteral("org.kde.kwin.Scripting"),
+    QStringLiteral("start")
+  );
+  QDBusConnection::sessionBus().asyncCall(startMsg);
 }
 
 bool ConfigManager::defaultIconOnlyForId(const QString &id)
@@ -516,6 +573,7 @@ bool ConfigManager::save()
   if (ok) {
     m_activeConfigPath = targetPath;
     updateWatcher(targetPath);
+    syncKWinBridgeConfig();
     Q_EMIT configReloaded();
   }
   return ok;
