@@ -23,7 +23,7 @@
 #include <QTextStream>
 
 namespace {
-constexpr int kCurrentSchemaVersion = 2;
+constexpr int kCurrentSchemaVersion = 3;
 
 int defaultSystemctlRunner(const QStringList &args)
 {
@@ -190,6 +190,64 @@ QList<ExtensionEntry> ConfigManager::defaultCustomExamples()
       QStringLiteral("shell"),
       QStringLiteral("printf '%s' \"$KPOP_TEXT\" | base64 -d"),
       QStringLiteral("copy"),
+    },
+  };
+}
+
+QList<ExtensionEntry> ConfigManager::defaultV3BuiltinActions()
+{
+  return {
+    ExtensionEntry{
+      QStringLiteral("detect-timestamp"),
+      QStringLiteral("Unix Timestamp → Date"),
+      QStringLiteral("Timestamp"),
+      QStringLiteral("detector"),
+      true,
+      false,
+      QStringLiteral("clock"),
+      QStringLiteral("^1[0-9]{9}([0-9]{3})?$"),
+      QStringLiteral("detector_timestamp"),
+      QStringLiteral("iso"),
+      QStringLiteral("notify"),
+    },
+    ExtensionEntry{
+      QStringLiteral("tx-json-minify"),
+      QStringLiteral("Minify JSON"),
+      QStringLiteral("Minify JSON"),
+      QStringLiteral("transform"),
+      true,
+      false,
+      QStringLiteral("braces"),
+      QStringLiteral("^\\s*[\\{\\[][\\s\\S]*[\\}\\]]\\s*$"),
+      QStringLiteral("transform"),
+      QStringLiteral("json_minify"),
+      QStringLiteral("replace"),
+    },
+    ExtensionEntry{
+      QStringLiteral("tx-url-decode"),
+      QStringLiteral("URL Decode"),
+      QStringLiteral("URL Dec"),
+      QStringLiteral("transform"),
+      true,
+      false,
+      QStringLiteral("link"),
+      QStringLiteral("%[0-9A-Fa-f]{2}"),
+      QStringLiteral("transform"),
+      QStringLiteral("url_decode"),
+      QStringLiteral("replace"),
+    },
+    ExtensionEntry{
+      QStringLiteral("tx-url-encode"),
+      QStringLiteral("URL Encode"),
+      QStringLiteral("URL Enc"),
+      QStringLiteral("transform"),
+      false,
+      false,
+      QStringLiteral("link"),
+      QString(),
+      QStringLiteral("transform"),
+      QStringLiteral("url_encode"),
+      QStringLiteral("replace"),
     },
   };
 }
@@ -374,6 +432,17 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     for (const ExtensionEntry &ex : defaultCustomExamples()) {
       if (!seenIds.contains(ex.id)) {
         nextAll.append(ex);
+        seenIds.insert(ex.id);
+      }
+    }
+  }
+
+  // On v2 -> v3 migration, append new built-in detectors/transforms if missing
+  if (schemaVersion < 3 && nextAll.size() > 1) {
+    for (const ExtensionEntry &ex : defaultV3BuiltinActions()) {
+      if (!seenIds.contains(ex.id)) {
+        nextAll.append(ex);
+        seenIds.insert(ex.id);
       }
     }
   }
@@ -409,8 +478,10 @@ QVariantList ConfigManager::allActionsModel() const
     m.insert(QStringLiteral("enabled"), entry.enabled);
     m.insert(QStringLiteral("iconOnly"), entry.iconOnly);
     m.insert(QStringLiteral("iconKey"), entry.iconKey);
+    m.insert(QStringLiteral("matchRegex"), entry.matchRegex);
     m.insert(QStringLiteral("executionKind"), entry.executionKind);
     m.insert(QStringLiteral("payload"), entry.payload);
+    m.insert(QStringLiteral("outputBehavior"), entry.outputBehavior);
     list.append(m);
   }
   return list;
@@ -873,6 +944,48 @@ bool ConfigManager::addCustomAction(
   m_allExtensions.append(entry);
   rebuildEnabledList();
   return save();
+}
+
+bool ConfigManager::updateCustomAction(
+  const QString &actionId,
+  const QString &name,
+  const QString &shortLabel,
+  const QString &executionKind,
+  const QString &payload,
+  const QString &matchRegex,
+  const QString &outputBehavior,
+  bool iconOnly
+)
+{
+  const QString trimmedName = name.trimmed();
+  const QString trimmedPayload = payload.trimmed();
+  if (actionId.isEmpty() || trimmedName.isEmpty() || trimmedPayload.isEmpty()) {
+    return false;
+  }
+
+  for (ExtensionEntry &entry : m_allExtensions) {
+    if (entry.id == actionId && entry.category == QStringLiteral("custom")) {
+      entry.name = trimmedName;
+      entry.shortLabel = shortLabel.trimmed().isEmpty() ? trimmedName : shortLabel.trimmed();
+      entry.iconOnly = iconOnly;
+      entry.matchRegex = matchRegex.trimmed();
+      entry.executionKind = (executionKind == QStringLiteral("url") || executionKind == QStringLiteral("krunner"))
+        ? executionKind
+        : QStringLiteral("shell");
+      entry.iconKey = (entry.executionKind == QStringLiteral("url"))
+        ? QStringLiteral("globe")
+        : QStringLiteral("command");
+      entry.payload = trimmedPayload;
+      entry.outputBehavior = (outputBehavior == QStringLiteral("replace")
+                              || outputBehavior == QStringLiteral("notify")
+                              || outputBehavior == QStringLiteral("open"))
+        ? outputBehavior
+        : QStringLiteral("copy");
+      rebuildEnabledList();
+      return save();
+    }
+  }
+  return false;
 }
 
 bool ConfigManager::removeCustomAction(const QString &actionId)

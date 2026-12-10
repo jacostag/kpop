@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "appName": "KPop",
   "searchEngineUrl": "https://duckduckgo.com/?q={{QUERY}}",
   "trigger": {
@@ -128,6 +128,18 @@
       "outputBehavior": "open"
     },
     {
+      "id": "detect-timestamp",
+      "name": "Unix Timestamp → Date",
+      "shortLabel": "Timestamp",
+      "category": "detector",
+      "enabled": true,
+      "iconKey": "clock",
+      "matchRegex": "^1[0-9]{9}([0-9]{3})?$",
+      "executionKind": "detector_timestamp",
+      "payload": "iso",
+      "outputBehavior": "notify"
+    },
+    {
       "id": "tx-upper",
       "name": "UPPERCASE",
       "shortLabel": "UPPER",
@@ -198,6 +210,42 @@
       "matchRegex": "^\\s*[\\{\\[][\\s\\S]*[\\}\\]]\\s*$",
       "executionKind": "transform",
       "payload": "json_pretty",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-json-minify",
+      "name": "Minify JSON",
+      "shortLabel": "Minify JSON",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "braces",
+      "matchRegex": "^\\s*[\\{\\[][\\s\\S]*[\\}\\]]\\s*$",
+      "executionKind": "transform",
+      "payload": "json_minify",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-url-decode",
+      "name": "URL Decode",
+      "shortLabel": "URL Dec",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "link",
+      "matchRegex": "%[0-9A-Fa-f]{2}",
+      "executionKind": "transform",
+      "payload": "url_decode",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-url-encode",
+      "name": "URL Encode",
+      "shortLabel": "URL Enc",
+      "category": "transform",
+      "enabled": false,
+      "iconKey": "link",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "url_encode",
       "outputBehavior": "replace"
     },
     {

@@ -4,12 +4,14 @@
 #include "EiKeyInjector.h"
 
 #include <QColor>
+#include <QDateTime>
 #include <QDesktopServices>
 #include <QJsonDocument>
 #include <QMimeData>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QTimeZone>
 #include <QUrl>
 
 #include <KNotification>
@@ -29,9 +31,10 @@ QString resolveFreedesktopIconName(const QString &iconKey)
   if (iconKey == QStringLiteral("arrow-up-a-z")) return QStringLiteral("format-text-uppercase");
   if (iconKey == QStringLiteral("arrow-down-a-z")) return QStringLiteral("format-text-lowercase");
   if (iconKey == QStringLiteral("type")) return QStringLiteral("format-text-capitalize");
-  if (iconKey == QStringLiteral("code")) return QStringLiteral("qrc:/qt/qml/org/kde/kpop/qml/icons/markdown.svg");
+  if (iconKey == QStringLiteral("code")) return QStringLiteral("kpop:markdown");
   if (iconKey == QStringLiteral("braces")) return QStringLiteral("application-json");
-  if (iconKey == QStringLiteral("hash")) return QStringLiteral("qrc:/qt/qml/org/kde/kpop/qml/icons/count.svg");
+  if (iconKey == QStringLiteral("hash")) return QStringLiteral("kpop:count");
+  if (iconKey == QStringLiteral("clock")) return QStringLiteral("clock");
   if (iconKey == QStringLiteral("command")) return QStringLiteral("system-run");
   if (iconKey == QStringLiteral("link")) return QStringLiteral("insert-link");
   if (iconKey == QStringLiteral("filter")) return QStringLiteral("view-filter");
@@ -155,6 +158,30 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
         : QStringLiteral("Copied %1 to clipboard").arg(hex);
       notifyUser(QStringLiteral("Hex Color Inspected"), details);
       return hex;
+    }
+
+    if (entry.executionKind == QStringLiteral("detector_timestamp")) {
+      bool ok = false;
+      const qint64 raw = trimmed.toLongLong(&ok);
+      if (!ok) {
+        return QString();
+      }
+      const bool isMillis = trimmed.size() >= 13;
+      const QDateTime dtUtc = isMillis
+        ? QDateTime::fromMSecsSinceEpoch(raw, QTimeZone::UTC)
+        : QDateTime::fromSecsSinceEpoch(raw, QTimeZone::UTC);
+      if (!dtUtc.isValid()) {
+        return QString();
+      }
+      const QString localStr = dtUtc.toLocalTime().toString(Qt::ISODate);
+      const QString utcStr = dtUtc.toString(Qt::ISODate);
+      copyToClipboard(localStr);
+      notifyUser(
+        QStringLiteral("Unix Timestamp Converted"),
+        QStringLiteral("Local: %1\nUTC: %2\n(Copied local time to clipboard)")
+          .arg(localStr, utcStr)
+      );
+      return localStr;
     }
 
     if (entry.executionKind == QStringLiteral("word_count")) {
@@ -314,6 +341,16 @@ QString ActionRunner::runBuiltinTransform(const QString &key, const QString &inp
   if (key == QStringLiteral("json_pretty")) {
     const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8());
     return doc.isNull() ? input : QString::fromUtf8(doc.toJson(QJsonDocument::Indented)).trimmed();
+  }
+  if (key == QStringLiteral("json_minify")) {
+    const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8());
+    return doc.isNull() ? input : QString::fromUtf8(doc.toJson(QJsonDocument::Compact)).trimmed();
+  }
+  if (key == QStringLiteral("url_encode")) {
+    return QString::fromUtf8(QUrl::toPercentEncoding(input));
+  }
+  if (key == QStringLiteral("url_decode")) {
+    return QUrl::fromPercentEncoding(input.toUtf8());
   }
   return input;
 }

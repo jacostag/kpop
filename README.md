@@ -68,10 +68,9 @@ sudo tar -C / -xzf kpop-*-linux-x86_64.tar.gz
 ```
 *(Or extract to `~/.local` with `tar --strip-components=1 -C ~/.local -xzf kpop-*-linux-x86_64.tar.gz`.)*
 
-#### Enable KWin 6 Cursor Bridge & Start Service (After Package Install)
+#### Start Service (After Package Install)
+KPop automatically enables and reloads its KWin 6 cursor bridge on startup:
 ```bash
-kwriteconfig6 --file kwinrc --group Plugins --key kwin-kpop-cursor-bridgeEnabled true
-qdbus6 org.kde.KWin /KWin reconfigure
 systemctl --user daemon-reload
 systemctl --user enable --now kpop.service
 ```
@@ -86,7 +85,7 @@ systemctl --user enable --now kpop.service
 ```bash
 sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
   qt6-base qt6-declarative layer-shell-qt kguiaddons kglobalaccel \
-  knotifications kcoreaddons kstatusnotifieritem kirigami \
+  knotifications kconfig kcoreaddons kstatusnotifieritem kirigami \
   qqc2-desktop-style libei wl-clipboard
 ```
 
@@ -95,8 +94,8 @@ sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
 sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config \
   qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
   kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
-  kf6-kcoreaddons-devel kf6-kstatusnotifieritem-devel kf6-kirigami-devel \
-  kf6-qqc2-desktop-style libei-devel wl-clipboard
+  kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kstatusnotifieritem-devel \
+  kf6-kirigami-devel kf6-qqc2-desktop-style libei-devel wl-clipboard
 ```
 
 **Debian Trixie / Ubuntu 25.04+:**
@@ -104,8 +103,8 @@ sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-co
 sudo apt update && sudo apt install -y build-essential cmake ninja-build \
   extra-cmake-modules pkg-config qt6-base-dev qt6-declarative-dev \
   liblayershellqtinterface-dev libkf6guiaddons-dev libkf6globalaccel-dev \
-  libkf6notifications-dev libkf6coreaddons-dev libkf6statusnotifieritem-dev \
-  libkirigami-dev libei-dev wl-clipboard
+  libkf6notifications-dev libkf6config-dev libkf6coreaddons-dev \
+  libkf6statusnotifieritem-dev libkirigami-dev libei-dev wl-clipboard
 ```
 
 #### 2. Compile & Install
@@ -262,5 +261,9 @@ More ready-to-use presets and scripts are included in [`examples/extensions.exam
 - Reset saved RemoteDesktop portal token: `rm -f ~/.config/kpop/portal-token && systemctl --user restart kpop.service`
 
 ---
+
+## License
+
+Licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
 
 Built with the help of AI Google Gemini.

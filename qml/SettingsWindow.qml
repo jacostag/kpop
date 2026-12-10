@@ -34,6 +34,48 @@ ApplicationWindow {
   property string activeColorTarget: ""
   property bool recordingShortcut: false
 
+  function tintHex(c) {
+    const r = Math.round(c.r * 255).toString(16).padStart(2, "0")
+    const g = Math.round(c.g * 255).toString(16).padStart(2, "0")
+    const b = Math.round(c.b * 255).toString(16).padStart(2, "0")
+    return r + g + b
+  }
+
+  function isBundledIcon(name) {
+    return typeof name === "string" && name.indexOf("kpop:") === 0
+  }
+
+  function bundledIconUrl(name, c) {
+    const key = name.indexOf("kpop:") === 0 ? name.slice(5) : name
+    return "image://kpop-icon/" + key + "/" + tintHex(c)
+  }
+
+  function openAddActionDialog() {
+    addActionDialog.editingActionId = ""
+    customNameField.text = ""
+    customLabelField.text = ""
+    customKindCombo.currentIndex = 0
+    customPayloadField.text = ""
+    customRegexField.text = ""
+    customOutputCombo.currentIndex = 0
+    customIconOnlyCheck.checked = false
+    addActionDialog.open()
+  }
+
+  function openEditActionDialog(action) {
+    addActionDialog.editingActionId = action.id || ""
+    customNameField.text = action.name || ""
+    customLabelField.text = action.shortLabel || ""
+    const kindIdx = customKindCombo.indexOfValue(action.executionKind || "shell")
+    customKindCombo.currentIndex = kindIdx >= 0 ? kindIdx : 0
+    customPayloadField.text = action.payload || ""
+    customRegexField.text = action.matchRegex || ""
+    const outIdx = customOutputCombo.indexOfValue(action.outputBehavior || "copy")
+    customOutputCombo.currentIndex = outIdx >= 0 ? outIdx : 0
+    customIconOnlyCheck.checked = Boolean(action.iconOnly)
+    addActionDialog.open()
+  }
+
   onClosing: function(close) {
     close.accepted = false
     settingsWin.recordingShortcut = false
@@ -162,22 +204,37 @@ ApplicationWindow {
 
   Dialog {
     id: addActionDialog
-    title: "Add Custom Action"
+    property string editingActionId: ""
+    title: editingActionId.length > 0 ? "Edit Custom Action" : "Add Custom Action"
     modal: true
     anchors.centerIn: parent
     width: 480
     standardButtons: Dialog.Ok | Dialog.Cancel
 
     onAccepted: {
-      configManager.addCustomAction(
-        customNameField.text,
-        customLabelField.text,
-        customKindCombo.currentValue,
-        customPayloadField.text,
-        customRegexField.text,
-        customOutputCombo.currentValue,
-        customIconOnlyCheck.checked
-      )
+      if (editingActionId.length > 0) {
+        configManager.updateCustomAction(
+          editingActionId,
+          customNameField.text,
+          customLabelField.text,
+          customKindCombo.currentValue,
+          customPayloadField.text,
+          customRegexField.text,
+          customOutputCombo.currentValue,
+          customIconOnlyCheck.checked
+        )
+      } else {
+        configManager.addCustomAction(
+          customNameField.text,
+          customLabelField.text,
+          customKindCombo.currentValue,
+          customPayloadField.text,
+          customRegexField.text,
+          customOutputCombo.currentValue,
+          customIconOnlyCheck.checked
+        )
+      }
+      editingActionId = ""
       customNameField.text = ""
       customLabelField.text = ""
       customPayloadField.text = ""
@@ -706,7 +763,7 @@ ApplicationWindow {
               Button {
                 text: "Add Custom Action"
                 icon.name: "list-add"
-                onClicked: addActionDialog.open()
+                onClicked: settingsWin.openAddActionDialog()
               }
             }
 
@@ -761,6 +818,14 @@ ApplicationWindow {
                     Switch {
                       checked: Boolean(modelData.enabled)
                       onToggled: configManager.setActionEnabled(modelData.id, checked)
+                    }
+
+                    ToolButton {
+                      visible: catCard.modelData.key === "custom"
+                      icon.name: "document-edit"
+                      ToolTip.visible: hovered
+                      ToolTip.text: "Edit Custom Action"
+                      onClicked: settingsWin.openEditActionDialog(modelData)
                     }
 
                     ToolButton {
@@ -1024,8 +1089,8 @@ ApplicationWindow {
                         { icon: "edit-cut", label: "", iconOnly: true },
                         { icon: "edit-copy", label: "", iconOnly: true },
                         { icon: "edit-paste", label: "", iconOnly: true },
-                        { icon: "qrc:/qt/qml/org/kde/kpop/qml/icons/markdown.svg", label: "", iconOnly: true },
-                        { icon: "qrc:/qt/qml/org/kde/kpop/qml/icons/count.svg", label: "", iconOnly: true },
+                        { icon: "kpop:markdown", label: "", iconOnly: true },
+                        { icon: "kpop:count", label: "", iconOnly: true },
                         { icon: "", label: "Search", iconOnly: false }
                       ]
 
@@ -1038,18 +1103,32 @@ ApplicationWindow {
                         rightPadding: modelData.iconOnly ? 8 : 10
 
                         contentItem: Item {
-                          implicitWidth: prevBtn.modelData.iconOnly ? prevIcon.implicitWidth : prevTxt.implicitWidth
-                          implicitHeight: Math.max(prevIcon.implicitHeight, prevTxt.implicitHeight)
+                          implicitWidth: prevBtn.modelData.iconOnly ? 16 : prevTxt.implicitWidth
+                          implicitHeight: Math.max(16, prevTxt.implicitHeight)
 
                           Kirigami.Icon {
                             id: prevIcon
                             anchors.centerIn: parent
-                            visible: prevBtn.modelData.iconOnly
-                            source: prevBtn.modelData.icon
+                            visible: prevBtn.modelData.iconOnly && !settingsWin.isBundledIcon(prevBtn.modelData.icon)
+                            source: settingsWin.isBundledIcon(prevBtn.modelData.icon) ? "" : prevBtn.modelData.icon
                             isMask: true
                             color: prevBtn.hovered ? "#FFFFFF" : previewCard.previewText
                             implicitWidth: 16
                             implicitHeight: 16
+                          }
+
+                          Image {
+                            id: prevBundledIcon
+                            anchors.centerIn: parent
+                            visible: prevBtn.modelData.iconOnly && settingsWin.isBundledIcon(prevBtn.modelData.icon)
+                            source: settingsWin.isBundledIcon(prevBtn.modelData.icon)
+                              ? settingsWin.bundledIconUrl(prevBtn.modelData.icon, prevBtn.hovered ? Qt.color("#FFFFFF") : previewCard.previewText)
+                              : ""
+                            width: 16
+                            height: 16
+                            sourceSize.width: 32
+                            sourceSize.height: 32
+                            smooth: true
                           }
 
                           Text {
@@ -1087,17 +1166,18 @@ ApplicationWindow {
                       rightPadding: 6
 
                       contentItem: Item {
-                        implicitWidth: prevDotsIcon.implicitWidth
-                        implicitHeight: prevDotsIcon.implicitHeight
+                        implicitWidth: 16
+                        implicitHeight: 16
 
-                        Kirigami.Icon {
+                        Image {
                           id: prevDotsIcon
                           anchors.centerIn: parent
-                          source: "qrc:/qt/qml/org/kde/kpop/qml/icons/dots-vertical.svg"
-                          isMask: true
-                          color: prevDotsBtn.hovered ? "#FFFFFF" : previewCard.previewText
-                          implicitWidth: 16
-                          implicitHeight: 16
+                          source: settingsWin.bundledIconUrl("dots-vertical", prevDotsBtn.hovered ? Qt.color("#FFFFFF") : previewCard.previewText)
+                          width: 16
+                          height: 16
+                          sourceSize.width: 32
+                          sourceSize.height: 32
+                          smooth: true
                         }
                       }
 

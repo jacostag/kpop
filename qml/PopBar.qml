@@ -40,6 +40,22 @@ Window {
   property string inlineCountText: ""
   readonly property int tooltipAreaHeight: 28
 
+  function tintHex(c) {
+    const r = Math.round(c.r * 255).toString(16).padStart(2, "0")
+    const g = Math.round(c.g * 255).toString(16).padStart(2, "0")
+    const b = Math.round(c.b * 255).toString(16).padStart(2, "0")
+    return r + g + b
+  }
+
+  function isBundledIcon(name) {
+    return typeof name === "string" && name.indexOf("kpop:") === 0
+  }
+
+  function bundledIconUrl(name, c) {
+    const key = name.indexOf("kpop:") === 0 ? name.slice(5) : name
+    return "image://kpop-icon/" + key + "/" + tintHex(c)
+  }
+
   property var activeActions: selectionMonitor.visible
     ? actionRunner.matchingActions(selectionMonitor.currentText)
     : []
@@ -156,18 +172,32 @@ Window {
           }
 
           contentItem: Item {
-            implicitWidth: actionBtn.isIconOnly ? iconItem.implicitWidth : labelItem.implicitWidth
-            implicitHeight: Math.max(iconItem.implicitHeight, labelItem.implicitHeight)
+            implicitWidth: actionBtn.isIconOnly ? 16 : labelItem.implicitWidth
+            implicitHeight: Math.max(16, labelItem.implicitHeight)
 
             Kirigami.Icon {
               id: iconItem
               anchors.centerIn: parent
-              visible: actionBtn.isIconOnly
-              source: modelData.iconName
+              visible: actionBtn.isIconOnly && !root.isBundledIcon(modelData.iconName)
+              source: root.isBundledIcon(modelData.iconName) ? "" : modelData.iconName
               isMask: true
               color: actionBtn.hovered ? "#FFFFFF" : root.textColor
               implicitWidth: 16
               implicitHeight: 16
+            }
+
+            Image {
+              id: bundledIconItem
+              anchors.centerIn: parent
+              visible: actionBtn.isIconOnly && root.isBundledIcon(modelData.iconName)
+              source: root.isBundledIcon(modelData.iconName)
+                ? root.bundledIconUrl(modelData.iconName, actionBtn.hovered ? Qt.color("#FFFFFF") : root.textColor)
+                : ""
+              width: 16
+              height: 16
+              sourceSize.width: 32
+              sourceSize.height: 32
+              smooth: true
             }
 
             Text {
@@ -227,17 +257,18 @@ Window {
         }
 
         contentItem: Item {
-          implicitWidth: dotsIcon.implicitWidth
-          implicitHeight: dotsIcon.implicitHeight
+          implicitWidth: 16
+          implicitHeight: 16
 
-          Kirigami.Icon {
+          Image {
             id: dotsIcon
             anchors.centerIn: parent
-            source: "qrc:/qt/qml/org/kde/kpop/qml/icons/dots-vertical.svg"
-            isMask: true
-            color: settingsDotsBtn.hovered ? "#FFFFFF" : root.textColor
-            implicitWidth: 16
-            implicitHeight: 16
+            source: root.bundledIconUrl("dots-vertical", settingsDotsBtn.hovered ? Qt.color("#FFFFFF") : root.textColor)
+            width: 16
+            height: 16
+            sourceSize.width: 32
+            sourceSize.height: 32
+            smooth: true
           }
         }
 

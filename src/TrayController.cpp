@@ -71,10 +71,7 @@ TrayController::TrayController(
   syncState();
 }
 
-TrayController::~TrayController()
-{
-  delete m_menu;
-}
+TrayController::~TrayController() = default;
 
 void TrayController::syncState()
 {

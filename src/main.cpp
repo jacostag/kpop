@@ -16,6 +16,7 @@
 #include "ConfigManager.h"
 #include "EiKeyInjector.h"
 #include "SelectionMonitor.h"
+#include "TintedIconProvider.h"
 #include "TrayController.h"
 
 static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings &settings)
@@ -101,6 +102,7 @@ int main(int argc, char *argv[])
   QObject::connect(triggerAction, &QAction::triggered, &monitor, &SelectionMonitor::triggerManually);
 
   QQmlApplicationEngine engine;
+  engine.addImageProvider(QStringLiteral("kpop-icon"), new TintedIconProvider());
   engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
   engine.rootContext()->setContextProperty(QStringLiteral("selectionMonitor"), &monitor);
   engine.rootContext()->setContextProperty(QStringLiteral("actionRunner"), &runner);
@@ -125,13 +127,34 @@ int main(int argc, char *argv[])
       popupWindow,
       [&configManager, popupWindow](const QString &, int cursorX, int cursorY) {
         if (auto *layerWin = LayerShellQt::Window::get(popupWindow)) {
-          const QScreen *scr = QGuiApplication::primaryScreen();
-          const QRect screen = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
+          QScreen *scr = QGuiApplication::screenAt(QPoint(cursorX, cursorY));
+          if (!scr) {
+            scr = QGuiApplication::primaryScreen();
+          }
+          if (scr) {
+            popupWindow->setScreen(scr);
+          }
+
+          const QRect geom = scr ? scr->geometry() : QRect(0, 0, 1920, 1080);
+          const QRect avail = scr ? scr->availableGeometry() : geom;
+          const int localCursorX = cursorX - geom.x();
+          const int localCursorY = cursorY - geom.y();
           const int width = qMax(popupWindow->width(), 320);
-          const int height = qMax(popupWindow->height(), 46);
+          const int height = qMax(popupWindow->height(), 86);
           const int offsetY = configManager.settings().cursorOffsetY;
-          const int x = qBound(12, cursorX - width / 2, qMax(12, screen.width() - width - 12));
-          const int y = qBound(12, cursorY - height - offsetY, qMax(12, screen.height() - height - 12));
+
+          const int minX = (avail.x() - geom.x()) + 12;
+          const int maxX = qMax(minX, (avail.x() - geom.x()) + avail.width() - width - 12);
+          const int minY = (avail.y() - geom.y()) + 12;
+          const int maxY = qMax(minY, (avail.y() - geom.y()) + avail.height() - height - 12);
+
+          int preferredY = localCursorY - height - offsetY;
+          if (preferredY < minY) {
+            preferredY = localCursorY + offsetY;
+          }
+
+          const int x = qBound(minX, localCursorX - width / 2, maxX);
+          const int y = qBound(minY, preferredY, maxY);
           layerWin->setMargins(QMargins(x, y, 0, 0));
         }
         popupWindow->show();

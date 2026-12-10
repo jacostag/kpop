@@ -160,6 +160,16 @@ public:
     const QString &outputBehavior,
     bool iconOnly
   );
+  Q_INVOKABLE bool updateCustomAction(
+    const QString &actionId,
+    const QString &name,
+    const QString &shortLabel,
+    const QString &executionKind,
+    const QString &payload,
+    const QString &matchRegex,
+    const QString &outputBehavior,
+    bool iconOnly
+  );
   Q_INVOKABLE bool removeCustomAction(const QString &actionId);
   Q_INVOKABLE bool setAutostartEnabled(bool enabled);
   Q_INVOKABLE void refreshAutostartState();
@@ -171,6 +181,7 @@ Q_SIGNALS:
 private:
   static bool defaultIconOnlyForId(const QString &id);
   static QList<ExtensionEntry> defaultCustomExamples();
+  static QList<ExtensionEntry> defaultV3BuiltinActions();
   static QVariantList scanInstalledApps();
   void rebuildEnabledList();
   void updateWatcher(const QString &filePath);
