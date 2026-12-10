@@ -79,6 +79,7 @@ qt_add_qml_module(kpop
   RESOURCES
     qml/icons/markdown.svg
     qml/icons/count.svg
+    qml/icons/dots-vertical.svg
 )
 
 target_link_libraries(kpop PRIVATE

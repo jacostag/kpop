@@ -1069,6 +1069,43 @@ ApplicationWindow {
                         }
                       }
                     }
+
+                    Rectangle {
+                      Layout.preferredWidth: 1
+                      Layout.preferredHeight: 18
+                      Layout.leftMargin: 2
+                      Layout.rightMargin: 2
+                      color: previewCard.previewBorder
+                      opacity: 0.7
+                    }
+
+                    Button {
+                      id: prevDotsBtn
+                      flat: true
+                      padding: 6
+                      leftPadding: 6
+                      rightPadding: 6
+
+                      contentItem: Item {
+                        implicitWidth: prevDotsIcon.implicitWidth
+                        implicitHeight: prevDotsIcon.implicitHeight
+
+                        Kirigami.Icon {
+                          id: prevDotsIcon
+                          anchors.centerIn: parent
+                          source: "qrc:/qt/qml/org/kde/kpop/qml/icons/dots-vertical.svg"
+                          isMask: true
+                          color: prevDotsBtn.hovered ? "#FFFFFF" : previewCard.previewText
+                          implicitWidth: 16
+                          implicitHeight: 16
+                        }
+                      }
+
+                      background: Rectangle {
+                        radius: 7
+                        color: prevDotsBtn.hovered ? previewCard.previewHover : "transparent"
+                      }
+                    }
                   }
                 }
               }

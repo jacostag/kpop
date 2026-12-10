@@ -199,6 +199,58 @@ Window {
           }
         }
       }
+
+      Rectangle {
+        Layout.preferredWidth: 1
+        Layout.preferredHeight: 18
+        Layout.leftMargin: 2
+        Layout.rightMargin: 2
+        color: root.borderColor
+        opacity: 0.7
+      }
+
+      Button {
+        id: settingsDotsBtn
+        flat: true
+        padding: 6
+        leftPadding: 6
+        rightPadding: 6
+
+        onHoveredChanged: {
+          if (hovered) {
+            const pt = settingsDotsBtn.mapToItem(root.contentItem, settingsDotsBtn.width / 2, 0)
+            root.hoveredCenterX = pt.x
+            root.hoveredLabel = "Settings"
+          } else if (root.hoveredLabel === "Settings") {
+            root.hoveredLabel = ""
+          }
+        }
+
+        contentItem: Item {
+          implicitWidth: dotsIcon.implicitWidth
+          implicitHeight: dotsIcon.implicitHeight
+
+          Kirigami.Icon {
+            id: dotsIcon
+            anchors.centerIn: parent
+            source: "qrc:/qt/qml/org/kde/kpop/qml/icons/dots-vertical.svg"
+            isMask: true
+            color: settingsDotsBtn.hovered ? "#FFFFFF" : root.textColor
+            implicitWidth: 16
+            implicitHeight: 16
+          }
+        }
+
+        background: Rectangle {
+          radius: 7
+          color: settingsDotsBtn.hovered ? root.hoverColor : "transparent"
+        }
+
+        onClicked: {
+          selectionMonitor.dismiss()
+          selectionMonitor.openSettings()
+        }
+      }
     }
   }
 }
