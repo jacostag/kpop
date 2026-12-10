@@ -14,7 +14,7 @@ static QByteArray sampleCustomConfigJson()
     "{"
     "\"appName\":\"KPopCustom\","
     "\"searchEngineUrl\":\"https://kagi.com/search?q={{QUERY}}\","
-    "\"trigger\":{\"autoPopupEnabled\":false,\"debounceMs\":250,\"minChars\":3,\"maxChars\":500,\"dismissTimeoutMs\":4000},"
+    "\"trigger\":{\"autoPopupEnabled\":false,\"debounceMs\":250,\"minChars\":3,\"maxChars\":500,\"dismissTimeoutMs\":4000,\"klipperFallback\":false},"
     "\"wayland\":{\"layerLevel\":\"top\",\"cursorOffsetY\":24,\"popupTheme\":\"breeze-dark\",\"pasteBackend\":\"wlcopy\"},"
     "\"excludedWindowClasses\":[\"Alacritty\"],"
     "\"actions\":[{\"id\":\"core-copy\",\"name\":\"Copy\",\"shortLabel\":\"Copy\",\"category\":\"core\","
@@ -36,6 +36,7 @@ private Q_SLOTS:
     QVERIFY(cfg.loadFromFile(defaultPath));
     QCOMPARE(cfg.settings().appName, QStringLiteral("KPop"));
     QCOMPARE(cfg.settings().debounceMs, 140);
+    QCOMPARE(cfg.settings().klipperFallback, true);
     QCOMPARE(cfg.settings().popupTheme, QStringLiteral("system"));
     QCOMPARE(cfg.settings().pasteBackend, QStringLiteral("libei"));
     QCOMPARE(cfg.extensions().size(), 16);
@@ -54,6 +55,7 @@ private Q_SLOTS:
     QCOMPARE(cfg.settings().debounceMs, 250);
     QCOMPARE(cfg.settings().minChars, 3);
     QCOMPARE(cfg.settings().maxChars, 500);
+    QCOMPARE(cfg.settings().klipperFallback, false);
     QCOMPARE(cfg.settings().layerLevel, QStringLiteral("top"));
     QCOMPARE(cfg.settings().cursorOffsetY, 24);
     QCOMPARE(cfg.settings().popupTheme, QStringLiteral("breeze-dark"));
@@ -146,6 +148,65 @@ private Q_SLOTS:
     QVERIFY(!monitor.acceptsSelectionText(QStringLiteral("a")));
     QVERIFY(monitor.acceptsSelectionText(QStringLiteral("ab")));
     QVERIFY(!monitor.acceptsSelectionText(QString(4001, QLatin1Char('x'))));
+  }
+
+  void resolvesKlipperFallbackAndDeduplicates()
+  {
+    ConfigManager cfg;
+    QVERIFY(cfg.loadFromFile(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json")));
+    SelectionMonitor monitor(&cfg);
+
+    QString klipperValue = QStringLiteral("fresh from klipper");
+    monitor.setKlipperReader([&klipperValue]() { return klipperValue; });
+
+    // Seed with a previously observed value (e.g., from ActionRunner self-write)
+    monitor.recordObservedClipboard(QStringLiteral("stale text"));
+    QCOMPARE(monitor.lastObservedClipboardKey(), QStringLiteral("stale text"));
+
+    // 1. Stale primary selection falls back to fresh Klipper contents
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QStringLiteral("stale text"), QString(), false),
+      QStringLiteral("fresh from klipper")
+    );
+
+    // 2. Empty primary selection falls back to fresh Klipper contents
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QString(), QString(), false),
+      QStringLiteral("fresh from klipper")
+    );
+
+    // 3. When both primary and Klipper match lastObservedClipboardKey, auto-popup is suppressed
+    klipperValue = QStringLiteral("stale text");
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QStringLiteral("stale text"), QString(), false),
+      QString()
+    );
+
+    // 4. Manual trigger (allowDuplicate = true) still resolves via Klipper even if duplicate
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QString(), QString(), true),
+      QStringLiteral("stale text")
+    );
+
+    // 5. Disabling klipperFallback prevents fallback on empty/stale primary selection
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString customPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QFile out(customPath);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    out.write(sampleCustomConfigJson());
+    out.close();
+    QVERIFY(cfg.loadFromFile(customPath));
+
+    klipperValue = QStringLiteral("blocked klipper text");
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QString(), QString(), false),
+      QString()
+    );
+    QCOMPARE(
+      monitor.resolveSelectionCandidate(QString(), QString(), true),
+      QString()
+    );
   }
 };
 
