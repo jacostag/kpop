@@ -23,6 +23,9 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
   Test
 )
 
+qt_policy(SET QTP0001 NEW)
+qt_policy(SET QTP0004 NEW)
+
 find_package(KF6 REQUIRED COMPONENTS
   CoreAddons
   GlobalAccel

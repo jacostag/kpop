@@ -7,7 +7,6 @@
 #include <QScreen>
 
 #include <KGlobalAccel>
-#include <LayerShellQt/Shell>
 #include <LayerShellQt/Window>
 
 #include "ActionRunner.h"
@@ -42,9 +41,6 @@ int main(int argc, char *argv[])
   app.setApplicationDisplayName(QStringLiteral("KPop"));
   app.setOrganizationDomain(QStringLiteral("kde.org"));
   app.setQuitOnLastWindowClosed(false);
-
-  // Enable wlr-layer-shell-unstable-v1 integration before creating popup windows
-  LayerShellQt::Shell::useLayerShell();
 
   ConfigManager configManager;
   EiKeyInjector keyInjector;

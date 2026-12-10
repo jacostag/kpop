@@ -8,6 +8,22 @@
 #include "ConfigManager.h"
 #include "SelectionMonitor.h"
 
+static QByteArray sampleCustomConfigJson()
+{
+  return QByteArrayLiteral(
+    "{"
+    "\"appName\":\"KPopCustom\","
+    "\"searchEngineUrl\":\"https://kagi.com/search?q={{QUERY}}\","
+    "\"trigger\":{\"autoPopupEnabled\":false,\"debounceMs\":250,\"minChars\":3,\"maxChars\":500,\"dismissTimeoutMs\":4000},"
+    "\"wayland\":{\"layerLevel\":\"top\",\"cursorOffsetY\":24,\"popupTheme\":\"breeze-dark\",\"pasteBackend\":\"wlcopy\"},"
+    "\"excludedWindowClasses\":[\"Alacritty\"],"
+    "\"actions\":[{\"id\":\"core-copy\",\"name\":\"Copy\",\"shortLabel\":\"Copy\",\"category\":\"core\","
+    "\"enabled\":true,\"iconKey\":\"copy\",\"matchRegex\":\"\",\"executionKind\":\"clipboard_copy\","
+    "\"payload\":\"\",\"outputBehavior\":\"copy\"}]"
+    "}"
+  );
+}
+
 class TestKPopCore : public QObject
 {
   Q_OBJECT
@@ -29,38 +45,7 @@ private Q_SLOTS:
     const QString customPath = tmp.filePath(QStringLiteral("extensions.json"));
     QFile out(customPath);
     QVERIFY(out.open(QIODevice::WriteOnly));
-    out.write(R"({
-      "appName": "KPopCustom",
-      "searchEngineUrl": "https://kagi.com/search?q={{QUERY}}",
-      "trigger": {
-        "autoPopupEnabled": false,
-        "debounceMs": 250,
-        "minChars": 3,
-        "maxChars": 500,
-        "dismissTimeoutMs": 4000
-      },
-      "wayland": {
-        "layerLevel": "top",
-        "cursorOffsetY": 24,
-        "popupTheme": "breeze-dark",
-        "pasteBackend": "wlcopy"
-      },
-      "excludedWindowClasses": ["Alacritty"],
-      "actions": [
-        {
-          "id": "core-copy",
-          "name": "Copy",
-          "shortLabel": "Copy",
-          "category": "core",
-          "enabled": true,
-          "iconKey": "copy",
-          "matchRegex": "",
-          "executionKind": "clipboard_copy",
-          "payload": "",
-          "outputBehavior": "copy"
-        }
-      ]
-    })");
+    out.write(sampleCustomConfigJson());
     out.close();
 
     QVERIFY(cfg.loadFromFile(customPath));
