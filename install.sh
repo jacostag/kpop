@@ -45,16 +45,12 @@ cmake -B build -G Ninja \
 cmake --build build --parallel
 cmake --install build
 
-echo "==> [3/5] Installing user configuration, custom scripts & examples"
-mkdir -p "${CONFIG_DIR}/scripts" "${CONFIG_DIR}/examples"
+echo "==> [3/5] Installing user configuration & examples"
+mkdir -p "${CONFIG_DIR}/examples"
 if [[ ! -f "${CONFIG_DIR}/extensions.json" ]]; then
   cp -f config/extensions.json "${CONFIG_DIR}/extensions.json"
 else
   echo "    Keeping existing ${CONFIG_DIR}/extensions.json (reference copy at ${PREFIX}/share/kpop/extensions.json)"
-fi
-if compgen -G "scripts/*.sh" > /dev/null; then
-  cp -f scripts/*.sh "${CONFIG_DIR}/scripts/"
-  chmod +x "${CONFIG_DIR}/scripts/"*.sh
 fi
 cp -rf examples/* "${CONFIG_DIR}/examples/"
 if compgen -G "${CONFIG_DIR}/examples/scripts/*.sh" > /dev/null; then

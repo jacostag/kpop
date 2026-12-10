@@ -48,7 +48,6 @@ bool isValidShakeSensitivity(const QString &sens)
 
 ConfigManager::ConfigManager(QObject *parent)
   : QObject(parent)
-  , m_systemctlRunner(defaultSystemctlRunner)
 {
   connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
     if (m_saving) {
@@ -130,10 +129,6 @@ QString ConfigManager::defaultUserConfigPath() const
 
 QString ConfigManager::resolveConfigPath() const
 {
-  if (!m_writableConfigPath.isEmpty() && QFile::exists(m_writableConfigPath)) {
-    return m_writableConfigPath;
-  }
-
   const QString userConfig = defaultUserConfigPath();
   if (QFile::exists(userConfig)) {
     return userConfig;
@@ -143,17 +138,6 @@ QString ConfigManager::resolveConfigPath() const
     QStandardPaths::GenericDataLocation,
     QStringLiteral("kpop/extensions.json")
   );
-}
-
-void ConfigManager::setWritableConfigPath(const QString &filePath)
-{
-  m_writableConfigPath = filePath;
-}
-
-void ConfigManager::setSystemctlRunner(std::function<int(const QStringList &)> runner)
-{
-  m_systemctlRunner = std::move(runner);
-  refreshAutostartState();
 }
 
 bool ConfigManager::reload()
@@ -453,9 +437,7 @@ QVariantList ConfigManager::installedAppsModel() const
 
 bool ConfigManager::save()
 {
-  const QString targetPath = m_writableConfigPath.isEmpty()
-    ? defaultUserConfigPath()
-    : m_writableConfigPath;
+  const QString targetPath = defaultUserConfigPath();
 
   QDir().mkpath(QFileInfo(targetPath).absolutePath());
 
@@ -650,19 +632,6 @@ bool ConfigManager::resetCustomColors()
   return save();
 }
 
-bool ConfigManager::setExcludedWindowClasses(const QStringList &classes)
-{
-  QStringList cleaned;
-  for (const QString &cls : classes) {
-    const QString t = cls.trimmed();
-    if (!t.isEmpty() && !cleaned.contains(t, Qt::CaseInsensitive)) {
-      cleaned.append(t);
-    }
-  }
-  m_settings.excludedWindowClasses = cleaned;
-  return save();
-}
-
 bool ConfigManager::addExcludedWindowClass(const QString &windowClass)
 {
   const QString trimmed = windowClass.trimmed();
@@ -847,8 +816,9 @@ bool ConfigManager::removeCustomAction(const QString &actionId)
 
 void ConfigManager::refreshAutostartState()
 {
-  const bool next = m_systemctlRunner
-    && m_systemctlRunner({QStringLiteral("--user"), QStringLiteral("is-enabled"), QStringLiteral("kpop.service")}) == 0;
+  const bool next = defaultSystemctlRunner(
+    {QStringLiteral("--user"), QStringLiteral("is-enabled"), QStringLiteral("kpop.service")}
+  ) == 0;
   if (m_autostartEnabled != next) {
     m_autostartEnabled = next;
     Q_EMIT autostartChanged();
@@ -857,11 +827,8 @@ void ConfigManager::refreshAutostartState()
 
 bool ConfigManager::setAutostartEnabled(bool enabled)
 {
-  if (!m_systemctlRunner) {
-    return false;
-  }
   const QString action = enabled ? QStringLiteral("enable") : QStringLiteral("disable");
-  const int code = m_systemctlRunner({QStringLiteral("--user"), action, QStringLiteral("kpop.service")});
+  const int code = defaultSystemctlRunner({QStringLiteral("--user"), action, QStringLiteral("kpop.service")});
   if (code != 0) {
     return false;
   }

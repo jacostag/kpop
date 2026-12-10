@@ -33,7 +33,6 @@ QString resolveFreedesktopIconName(const QString &iconKey)
   if (iconKey == QStringLiteral("braces")) return QStringLiteral("application-json");
   if (iconKey == QStringLiteral("hash")) return QStringLiteral("qrc:/qt/qml/org/kde/kpop/qml/icons/count.svg");
   if (iconKey == QStringLiteral("command")) return QStringLiteral("system-run");
-  if (iconKey == QStringLiteral("layers")) return QStringLiteral("klipper");
   if (iconKey == QStringLiteral("link")) return QStringLiteral("insert-link");
   if (iconKey == QStringLiteral("filter")) return QStringLiteral("view-filter");
   return QStringLiteral("application-x-executable");
@@ -57,13 +56,6 @@ ActionRunner::ActionRunner(
         QStringLiteral("Result copied to clipboard — press Ctrl+V (%1)").arg(reason)
       );
     });
-  }
-}
-
-void ActionRunner::reloadExtensions()
-{
-  if (m_config) {
-    m_config->reload();
   }
 }
 
@@ -187,8 +179,7 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
     }
 
     if (entry.executionKind == QStringLiteral("shell")
-        || entry.executionKind == QStringLiteral("krunner")
-        || entry.executionKind == QStringLiteral("klipper")) {
+        || entry.executionKind == QStringLiteral("krunner")) {
       QProcess proc;
       QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
       env.insert(QStringLiteral("KPOP_TEXT"), selectedText);
@@ -319,10 +310,6 @@ QString ActionRunner::runBuiltinTransform(const QString &key, const QString &inp
     return input.contains(QLatin1Char('\n'))
       ? QStringLiteral("```\n%1\n```").arg(input)
       : QStringLiteral("`%1`").arg(input);
-  }
-  if (key == QStringLiteral("markdown_link")) {
-    const QString trimmed = input.trimmed();
-    return QStringLiteral("[%1](%1)").arg(trimmed);
   }
   if (key == QStringLiteral("json_pretty")) {
     const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8());

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <functional>
-
 #include <QFileSystemWatcher>
 #include <QList>
 #include <QObject>
@@ -88,7 +86,6 @@ public:
 
   const KPopSettings &settings() const { return m_settings; }
   const QList<ExtensionEntry> &extensions() const { return m_enabledExtensions; }
-  const QList<ExtensionEntry> &allExtensions() const { return m_allExtensions; }
 
   bool autoPopupEnabled() const { return m_settings.autoPopupEnabled; }
   QString triggerMode() const { return m_settings.triggerMode; }
@@ -120,8 +117,6 @@ public:
   Q_INVOKABLE bool reload();
   bool loadFromFile(const QString &filePath);
   bool save();
-  void setWritableConfigPath(const QString &filePath);
-  void setSystemctlRunner(std::function<int(const QStringList &)> runner);
 
   Q_INVOKABLE bool setAutoPopupEnabled(bool enabled);
   Q_INVOKABLE bool saveGeneralSettings(
@@ -149,7 +144,6 @@ public:
     const QString &hover
   );
   Q_INVOKABLE bool resetCustomColors();
-  Q_INVOKABLE bool setExcludedWindowClasses(const QStringList &classes);
   Q_INVOKABLE bool addExcludedWindowClass(const QString &windowClass);
   Q_INVOKABLE bool removeExcludedWindowClass(const QString &windowClass);
   Q_INVOKABLE bool addAllowedWindowClass(const QString &windowClass);
@@ -189,9 +183,7 @@ private:
   mutable QVariantList m_installedAppsCache;
   mutable bool m_installedAppsScanned = false;
   QString m_activeConfigPath;
-  QString m_writableConfigPath;
   bool m_autostartEnabled = false;
   bool m_saving = false;
   QFileSystemWatcher m_watcher;
-  std::function<int(const QStringList &)> m_systemctlRunner;
 };

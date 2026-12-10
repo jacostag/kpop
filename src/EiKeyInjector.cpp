@@ -94,6 +94,7 @@ void EiKeyInjector::saveRestoreToken(const QString &token) const
   QDir().mkpath(QFileInfo(path).absolutePath());
   QFile file(path);
   if (file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
     file.write(token.toUtf8());
   }
 }
@@ -345,7 +346,6 @@ void EiKeyInjector::onEiReadable()
     case EI_EVENT_DISCONNECT:
       ei_event_unref(event);
       teardownEi();
-      Q_EMIT readyChanged(false);
       return;
     case EI_EVENT_SEAT_ADDED: {
       struct ei_seat *seat = ei_event_get_seat(event);
@@ -369,7 +369,6 @@ void EiKeyInjector::onEiReadable()
         m_keyboard = nullptr;
         m_deviceReady = false;
         m_emulating = false;
-        Q_EMIT readyChanged(false);
       }
       break;
     }
@@ -382,7 +381,6 @@ void EiKeyInjector::onEiReadable()
           ei_device_start_emulating(m_keyboard, ++m_sequence);
           m_emulating = true;
         }
-        Q_EMIT readyChanged(true);
         flushPending();
       }
       break;
@@ -392,7 +390,6 @@ void EiKeyInjector::onEiReadable()
       if (dev == m_keyboard) {
         m_deviceReady = false;
         m_emulating = false;
-        Q_EMIT readyChanged(false);
       }
       break;
     }

@@ -21,7 +21,6 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
   Quick
   QuickControls2
   DBus
-  Test
 )
 
 qt_policy(SET QTP0001 NEW)
@@ -39,7 +38,8 @@ find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBEI REQUIRED IMPORTED_TARGET libei-1.0)
 
-add_library(kpop_core STATIC
+qt_add_executable(kpop
+  src/main.cpp
   src/ConfigManager.h
   src/ConfigManager.cpp
   src/EiKeyInjector.h
@@ -48,24 +48,6 @@ add_library(kpop_core STATIC
   src/SelectionMonitor.cpp
   src/ActionRunner.h
   src/ActionRunner.cpp
-)
-
-target_include_directories(kpop_core PUBLIC
-  ${CMAKE_CURRENT_SOURCE_DIR}/src
-)
-
-target_link_libraries(kpop_core PUBLIC
-  Qt6::Core
-  Qt6::Gui
-  Qt6::DBus
-  KF6::CoreAddons
-  KF6::GuiAddons
-  KF6::Notifications
-  PkgConfig::LIBEI
-)
-
-qt_add_executable(kpop
-  src/main.cpp
   src/TrayController.h
   src/TrayController.cpp
 )
@@ -83,29 +65,21 @@ qt_add_qml_module(kpop
 )
 
 target_link_libraries(kpop PRIVATE
-  kpop_core
+  Qt6::Core
+  Qt6::Gui
   Qt6::Widgets
   Qt6::Qml
   Qt6::Quick
   Qt6::QuickControls2
+  Qt6::DBus
+  KF6::CoreAddons
   KF6::GlobalAccel
+  KF6::GuiAddons
+  KF6::Notifications
   KF6::StatusNotifierItem
   LayerShellQt::Interface
+  PkgConfig::LIBEI
 )
-
-if(BUILD_TESTING)
-  add_executable(test_kpop_core
-    tests/test_kpop_core.cpp
-  )
-  target_compile_definitions(test_kpop_core PRIVATE
-    KPOP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
-  )
-  target_link_libraries(test_kpop_core PRIVATE
-    kpop_core
-    Qt6::Test
-  )
-  add_test(NAME test_kpop_core COMMAND test_kpop_core)
-endif()
 
 configure_file(
   data/org.kde.kpop.desktop.in

@@ -1,7 +1,5 @@
 #pragma once
 
-#include <functional>
-
 #include <QClipboard>
 #include <QList>
 #include <QObject>
@@ -33,15 +31,6 @@ public:
   bool isShakeEnabled() const;
   bool feedPointerSample(int x, int y, qint64 nowMs);
 
-  void setKlipperReader(std::function<QString()> reader);
-  QString resolveSelectionCandidate(
-    const QString &primaryText,
-    const QString &clipboardText,
-    bool allowDuplicate
-  ) const;
-  QString lastObservedClipboardKey() const { return m_lastObservedClipboardKey; }
-  bool isDismissTimerActive() const { return m_autoDismissTimer.isActive(); }
-
 public Q_SLOTS:
   // Invoked by kwin-helper/contents/code/main.js via callDBus
   void updatePointerContext(int x, int y, const QString &resourceClass);
@@ -67,10 +56,14 @@ private:
   static QString makeClipboardKey(const QString &text);
   QString readSystemClipboardText(QClipboard::Mode mode) const;
   QString readKlipperClipboard() const;
+  QString resolveSelectionCandidate(
+    const QString &primaryText,
+    const QString &clipboardText,
+    bool allowDuplicate
+  ) const;
   void seedObservedClipboard();
 
   ConfigManager *m_config = nullptr;
-  std::function<QString()> m_klipperReader;
   QTimer m_debounceTimer;
   QTimer m_autoDismissTimer;
   QString m_currentText;

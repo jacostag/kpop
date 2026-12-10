@@ -29,7 +29,6 @@ public:
   bool isReady() const;
 
 Q_SIGNALS:
-  void readyChanged(bool ready);
   void fallbackRequired(const QString &reason);
 
 private Q_SLOTS:

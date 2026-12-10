@@ -20,7 +20,6 @@ public:
 
   Q_INVOKABLE QVariantList matchingActions(const QString &selectedText) const;
   Q_INVOKABLE QString executeAction(const QString &actionId, const QString &selectedText);
-  Q_INVOKABLE void reloadExtensions();
 
   static QString runBuiltinTransform(const QString &key, const QString &input);
 

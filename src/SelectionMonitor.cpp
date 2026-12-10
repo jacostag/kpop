@@ -36,7 +36,6 @@ QString defaultKlipperReader()
 SelectionMonitor::SelectionMonitor(ConfigManager *configManager, QObject *parent)
   : QObject(parent)
   , m_config(configManager)
-  , m_klipperReader(defaultKlipperReader)
 {
   m_debounceTimer.setSingleShot(true);
   connect(&m_debounceTimer, &QTimer::timeout, this, &SelectionMonitor::evaluateSelection);
@@ -98,11 +97,6 @@ QString SelectionMonitor::makeClipboardKey(const QString &text)
   return text.trimmed();
 }
 
-void SelectionMonitor::setKlipperReader(std::function<QString()> reader)
-{
-  m_klipperReader = std::move(reader);
-}
-
 QString SelectionMonitor::readSystemClipboardText(QClipboard::Mode mode) const
 {
   auto *clipboard = KSystemClipboard::instance();
@@ -115,10 +109,10 @@ QString SelectionMonitor::readSystemClipboardText(QClipboard::Mode mode) const
 
 QString SelectionMonitor::readKlipperClipboard() const
 {
-  if (!m_klipperFallbackEnabled || !m_klipperReader) {
+  if (!m_klipperFallbackEnabled) {
     return QString();
   }
-  return m_klipperReader();
+  return defaultKlipperReader();
 }
 
 void SelectionMonitor::seedObservedClipboard()
