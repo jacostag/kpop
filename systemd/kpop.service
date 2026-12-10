@@ -1,0 +1,14 @@
+[Unit]
+Description=KPop — KDE Plasma 6 Wayland Selection Bar
+PartOf=plasma-workspace.target
+After=plasma-workspace.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/kpop
+Restart=on-failure
+RestartSec=2
+Environment=QT_QPA_PLATFORM=wayland
+
+[Install]
+WantedBy=plasma-workspace.target

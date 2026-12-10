@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "appName": "KPop",
+  "searchEngineUrl": "https://duckduckgo.com/?q={{QUERY}}",
+  "trigger": {
+    "autoPopupEnabled": true,
+    "debounceMs": 140,
+    "minChars": 2,
+    "maxChars": 4000,
+    "shortcutFallback": "Meta+Shift+Space",
+    "dismissTimeoutMs": 6500
+  },
+  "wayland": {
+    "layerLevel": "overlay",
+    "cursorOffsetY": 16,
+    "popupTheme": "system",
+    "pasteBackend": "libei"
+  },
+  "excludedWindowClasses": [
+    "org.keepassxc.KeePassXC",
+    "org.kde.konsole",
+    "com.bitwarden.desktop"
+  ],
+  "actions": [
+    {
+      "id": "core-copy",
+      "name": "Copy",
+      "shortLabel": "Copy",
+      "category": "core",
+      "enabled": true,
+      "iconKey": "copy",
+      "matchRegex": "",
+      "executionKind": "clipboard_copy",
+      "payload": "",
+      "outputBehavior": "copy"
+    },
+    {
+      "id": "core-cut",
+      "name": "Cut",
+      "shortLabel": "Cut",
+      "category": "core",
+      "enabled": true,
+      "iconKey": "scissors",
+      "matchRegex": "",
+      "executionKind": "clipboard_cut",
+      "payload": "",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "core-paste",
+      "name": "Paste",
+      "shortLabel": "Paste",
+      "category": "core",
+      "enabled": true,
+      "iconKey": "clipboard-paste",
+      "matchRegex": "",
+      "executionKind": "clipboard_paste",
+      "payload": "",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "core-search",
+      "name": "Web Search",
+      "shortLabel": "Search",
+      "category": "core",
+      "enabled": true,
+      "iconKey": "search",
+      "matchRegex": "",
+      "executionKind": "url",
+      "payload": "{{SEARCH_ENGINE}}",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "detect-url",
+      "name": "Open URL",
+      "shortLabel": "Open Link",
+      "category": "detector",
+      "enabled": true,
+      "iconKey": "globe",
+      "matchRegex": "^https?:\\/\\/[^\\s/$.?#].[^\\s]*$",
+      "executionKind": "url",
+      "payload": "{{TEXT}}",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "detect-email",
+      "name": "Compose Email",
+      "shortLabel": "Email",
+      "category": "detector",
+      "enabled": true,
+      "iconKey": "mail",
+      "matchRegex": "^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$",
+      "executionKind": "url",
+      "payload": "mailto:{{TEXT}}",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "detect-hex",
+      "name": "Inspect Hex Color",
+      "shortLabel": "Color",
+      "category": "detector",
+      "enabled": true,
+      "iconKey": "palette",
+      "matchRegex": "^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$",
+      "executionKind": "detector_color",
+      "payload": "rgb",
+      "outputBehavior": "notify"
+    },
+    {
+      "id": "detect-path",
+      "name": "Open in Dolphin",
+      "shortLabel": "Open Path",
+      "category": "detector",
+      "enabled": true,
+      "iconKey": "folder",
+      "matchRegex": "^(~|\\/)([\\w.-]+\\/?)+$",
+      "executionKind": "detector_path",
+      "payload": "dolphin --select \"{{TEXT}}\"",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "tx-upper",
+      "name": "UPPERCASE",
+      "shortLabel": "UPPER",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "arrow-up-a-z",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "uppercase",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-lower",
+      "name": "lowercase",
+      "shortLabel": "lower",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "arrow-down-a-z",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "lowercase",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-title",
+      "name": "Title Case",
+      "shortLabel": "Title",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "type",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "titlecase",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-camel",
+      "name": "camelCase",
+      "shortLabel": "camel",
+      "category": "transform",
+      "enabled": false,
+      "iconKey": "type",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "camelcase",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-markdown",
+      "name": "Markdown Code",
+      "shortLabel": "`Code`",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "code",
+      "matchRegex": "",
+      "executionKind": "transform",
+      "payload": "markdown_code",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-json",
+      "name": "Format JSON",
+      "shortLabel": "JSON",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "braces",
+      "matchRegex": "^\\s*[\\{\\[][\\s\\S]*[\\}\\]]\\s*$",
+      "executionKind": "transform",
+      "payload": "json_pretty",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "tx-count",
+      "name": "Word Count",
+      "shortLabel": "Count",
+      "category": "transform",
+      "enabled": true,
+      "iconKey": "hash",
+      "matchRegex": "",
+      "executionKind": "word_count",
+      "payload": "",
+      "outputBehavior": "notify"
+    },
+    {
+      "id": "custom-krunner",
+      "name": "Send to KRunner",
+      "shortLabel": "KRunner",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "command",
+      "matchRegex": "",
+      "executionKind": "krunner",
+      "payload": "qdbus6 org.kde.krunner /App query \"$KPOP_TEXT\"",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "custom-klipper",
+      "name": "Pin to Klipper",
+      "shortLabel": "Klipper",
+      "category": "custom",
+      "enabled": false,
+      "iconKey": "layers",
+      "matchRegex": "",
+      "executionKind": "klipper",
+      "payload": "qdbus6 org.kde.klipper /klipper setClipboardContents \"$KPOP_TEXT\"",
+      "outputBehavior": "copy"
+    },
+    {
+      "id": "custom-clean-url",
+      "name": "Strip Tracking Params",
+      "shortLabel": "Clean URL",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "filter",
+      "matchRegex": "^https?:\\/\\/.*[?&](utm_|fbclid|gclid)",
+      "executionKind": "shell",
+      "payload": "python3 -c 'import sys, urllib.parse as u; p=u.urlsplit(sys.argv[1]); q=[(k,v) for k,v in u.parse_qsl(p.query) if not k.startswith((\"utm_\",\"fbclid\",\"gclid\"))]; print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))' \"$KPOP_TEXT\"",
+      "outputBehavior": "copy"
+    }
+  ]
+}

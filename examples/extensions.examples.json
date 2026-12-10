@@ -1,0 +1,96 @@
+{
+  "_comment": "Example overrides and extra actions for ~/.config/kpop/extensions.json. Copy any settings or action objects into your ~/.config/kpop/extensions.json — kpop reloads automatically when the file is saved.",
+  "searchEnginePresets": {
+    "duckduckgo": "https://duckduckgo.com/?q={{QUERY}}",
+    "kagi": "https://kagi.com/search?q={{QUERY}}",
+    "google": "https://www.google.com/search?q={{QUERY}}",
+    "kdeApiDocs": "https://api.kde.org/search.html?query={{QUERY}}",
+    "archWiki": "https://wiki.archlinux.org/index.php?search={{QUERY}}"
+  },
+  "exampleCustomSettings": {
+    "searchEngineUrl": "https://kagi.com/search?q={{QUERY}}",
+    "trigger": {
+      "autoPopupEnabled": true,
+      "debounceMs": 180,
+      "minChars": 2,
+      "maxChars": 4000,
+      "shortcutFallback": "Meta+Shift+Space",
+      "dismissTimeoutMs": 5000
+    },
+    "wayland": {
+      "layerLevel": "overlay",
+      "cursorOffsetY": 20,
+      "popupTheme": "breeze-dark",
+      "pasteBackend": "libei"
+    },
+    "excludedWindowClasses": [
+      "org.keepassxc.KeePassXC",
+      "org.kde.konsole",
+      "com.bitwarden.desktop",
+      "Alacritty",
+      "kitty"
+    ]
+  },
+  "exampleActions": [
+    {
+      "id": "example-base64-decode",
+      "name": "Base64 Decode",
+      "shortLabel": "B64 Dec",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "code",
+      "matchRegex": "^[A-Za-z0-9+/]{8,}={0,2}$",
+      "executionKind": "shell",
+      "payload": "~/.config/kpop/scripts/base64-decode.sh",
+      "outputBehavior": "copy"
+    },
+    {
+      "id": "example-url-encode",
+      "name": "URL Encode",
+      "shortLabel": "URL Enc",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "link",
+      "matchRegex": "",
+      "executionKind": "shell",
+      "payload": "~/.config/kpop/scripts/url-encode.sh",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "example-sort-lines",
+      "name": "Sort Lines",
+      "shortLabel": "Sort",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "filter",
+      "matchRegex": "[\\s\\S]*\\n[\\s\\S]*",
+      "executionKind": "shell",
+      "payload": "printf '%s\\n' \"$KPOP_TEXT\" | sort -u",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "example-arch-wiki",
+      "name": "Arch Wiki",
+      "shortLabel": "ArchWiki",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "search",
+      "matchRegex": "",
+      "executionKind": "url",
+      "payload": "https://wiki.archlinux.org/index.php?search={{QUERY}}",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "example-open-kate",
+      "name": "Open Path in Kate",
+      "shortLabel": "Kate",
+      "category": "custom",
+      "enabled": true,
+      "iconKey": "folder",
+      "matchRegex": "^(~|\\/)([\\w.-]+\\/?)+$",
+      "executionKind": "shell",
+      "payload": "kate \"$KPOP_TEXT\" >/dev/null 2>&1 &",
+      "outputBehavior": "open"
+    }
+  ]
+}
