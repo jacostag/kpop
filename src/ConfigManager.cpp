@@ -1,5 +1,6 @@
 #include "ConfigManager.h"
 
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -151,8 +152,20 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     const QString theme = wayland.value(QStringLiteral("popupTheme")).toString().trimmed();
     if (theme == QStringLiteral("system")
         || theme == QStringLiteral("breeze-dark")
-        || theme == QStringLiteral("breeze-light")) {
+        || theme == QStringLiteral("breeze-light")
+        || theme == QStringLiteral("custom")) {
       next.popupTheme = theme;
+    }
+    const QJsonObject colors = wayland.value(QStringLiteral("customColors")).toObject();
+    if (!colors.isEmpty()) {
+      auto readColor = [&colors](const QString &key, const QString &fallback) {
+        const QString val = colors.value(key).toString().trimmed();
+        return QColor::isValidColorName(val) ? QColor(val).name(QColor::HexRgb).toUpper() : fallback;
+      };
+      next.customBgColor = readColor(QStringLiteral("background"), next.customBgColor);
+      next.customBorderColor = readColor(QStringLiteral("border"), next.customBorderColor);
+      next.customTextColor = readColor(QStringLiteral("text"), next.customTextColor);
+      next.customHoverColor = readColor(QStringLiteral("hoverAccent"), next.customHoverColor);
     }
     const QString backend = wayland.value(QStringLiteral("pasteBackend")).toString().trimmed();
     if (!backend.isEmpty()) {
@@ -250,10 +263,17 @@ bool ConfigManager::save()
   trigger.insert(QStringLiteral("dismissTimeoutMs"), m_settings.dismissTimeoutMs);
   trigger.insert(QStringLiteral("klipperFallback"), m_settings.klipperFallback);
 
+  QJsonObject customColors;
+  customColors.insert(QStringLiteral("background"), m_settings.customBgColor);
+  customColors.insert(QStringLiteral("border"), m_settings.customBorderColor);
+  customColors.insert(QStringLiteral("text"), m_settings.customTextColor);
+  customColors.insert(QStringLiteral("hoverAccent"), m_settings.customHoverColor);
+
   QJsonObject wayland;
   wayland.insert(QStringLiteral("layerLevel"), m_settings.layerLevel);
   wayland.insert(QStringLiteral("cursorOffsetY"), m_settings.cursorOffsetY);
   wayland.insert(QStringLiteral("popupTheme"), m_settings.popupTheme);
+  wayland.insert(QStringLiteral("customColors"), customColors);
   wayland.insert(QStringLiteral("pasteBackend"), m_settings.pasteBackend);
 
   QJsonArray excluded;
@@ -349,7 +369,8 @@ bool ConfigManager::saveWaylandSettings(
   m_settings.cursorOffsetY = qBound(0, cursorOffsetY, 200);
   if (popupTheme == QStringLiteral("system")
       || popupTheme == QStringLiteral("breeze-dark")
-      || popupTheme == QStringLiteral("breeze-light")) {
+      || popupTheme == QStringLiteral("breeze-light")
+      || popupTheme == QStringLiteral("custom")) {
     m_settings.popupTheme = popupTheme;
   }
   if (pasteBackend == QStringLiteral("libei")
@@ -357,6 +378,36 @@ bool ConfigManager::saveWaylandSettings(
       || pasteBackend == QStringLiteral("wlcopy")) {
     m_settings.pasteBackend = pasteBackend;
   }
+  return save();
+}
+
+bool ConfigManager::saveCustomColors(
+  const QString &bg,
+  const QString &border,
+  const QString &text,
+  const QString &hover
+)
+{
+  if (!QColor::isValidColorName(bg.trimmed())
+      || !QColor::isValidColorName(border.trimmed())
+      || !QColor::isValidColorName(text.trimmed())
+      || !QColor::isValidColorName(hover.trimmed())) {
+    return false;
+  }
+  m_settings.customBgColor = QColor(bg.trimmed()).name(QColor::HexRgb).toUpper();
+  m_settings.customBorderColor = QColor(border.trimmed()).name(QColor::HexRgb).toUpper();
+  m_settings.customTextColor = QColor(text.trimmed()).name(QColor::HexRgb).toUpper();
+  m_settings.customHoverColor = QColor(hover.trimmed()).name(QColor::HexRgb).toUpper();
+  return save();
+}
+
+bool ConfigManager::resetCustomColors()
+{
+  const KPopSettings defaults;
+  m_settings.customBgColor = defaults.customBgColor;
+  m_settings.customBorderColor = defaults.customBorderColor;
+  m_settings.customTextColor = defaults.customTextColor;
+  m_settings.customHoverColor = defaults.customHoverColor;
   return save();
 }
 

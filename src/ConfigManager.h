@@ -35,6 +35,10 @@ struct KPopSettings {
   QString layerLevel = QStringLiteral("overlay");
   int cursorOffsetY = 16;
   QString popupTheme = QStringLiteral("system");
+  QString customBgColor = QStringLiteral("#1B1E20");
+  QString customBorderColor = QStringLiteral("#31363B");
+  QString customTextColor = QStringLiteral("#EFF0F1");
+  QString customHoverColor = QStringLiteral("#1D99F3");
   QString pasteBackend = QStringLiteral("libei");
   QString searchEngineUrl = QStringLiteral("https://duckduckgo.com/?q={{QUERY}}");
   QStringList excludedWindowClasses = {
@@ -55,6 +59,10 @@ class ConfigManager : public QObject
   Q_PROPERTY(bool klipperFallback READ klipperFallback NOTIFY configReloaded)
   Q_PROPERTY(QString shortcutFallback READ shortcutFallback NOTIFY configReloaded)
   Q_PROPERTY(QString popupTheme READ popupTheme NOTIFY configReloaded)
+  Q_PROPERTY(QString customBgColor READ customBgColor NOTIFY configReloaded)
+  Q_PROPERTY(QString customBorderColor READ customBorderColor NOTIFY configReloaded)
+  Q_PROPERTY(QString customTextColor READ customTextColor NOTIFY configReloaded)
+  Q_PROPERTY(QString customHoverColor READ customHoverColor NOTIFY configReloaded)
   Q_PROPERTY(QString layerLevel READ layerLevel NOTIFY configReloaded)
   Q_PROPERTY(int cursorOffsetY READ cursorOffsetY NOTIFY configReloaded)
   Q_PROPERTY(QString pasteBackend READ pasteBackend NOTIFY configReloaded)
@@ -79,6 +87,10 @@ public:
   bool klipperFallback() const { return m_settings.klipperFallback; }
   QString shortcutFallback() const { return m_settings.shortcutFallback; }
   QString popupTheme() const { return m_settings.popupTheme; }
+  QString customBgColor() const { return m_settings.customBgColor; }
+  QString customBorderColor() const { return m_settings.customBorderColor; }
+  QString customTextColor() const { return m_settings.customTextColor; }
+  QString customHoverColor() const { return m_settings.customHoverColor; }
   QString layerLevel() const { return m_settings.layerLevel; }
   int cursorOffsetY() const { return m_settings.cursorOffsetY; }
   QString pasteBackend() const { return m_settings.pasteBackend; }
@@ -110,6 +122,13 @@ public:
     const QString &popupTheme,
     const QString &pasteBackend
   );
+  Q_INVOKABLE bool saveCustomColors(
+    const QString &bg,
+    const QString &border,
+    const QString &text,
+    const QString &hover
+  );
+  Q_INVOKABLE bool resetCustomColors();
   Q_INVOKABLE bool setExcludedWindowClasses(const QStringList &classes);
   Q_INVOKABLE bool addExcludedWindowClass(const QString &windowClass);
   Q_INVOKABLE bool removeExcludedWindowClass(const QString &windowClass);
