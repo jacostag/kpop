@@ -1,13 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" width="22" height="22">
-  <!-- Muted floating pill bar (Dark panel, disabled) -->
+  <!-- Muted centered pill bar (Dark panel, disabled) -->
   <g opacity="0.38">
-    <rect x="2" y="3" width="18" height="9" rx="4.5" fill="none" stroke="#EFF0F1" stroke-width="1.6"/>
-    <circle cx="6.5" cy="7.5" r="1.25" fill="#EFF0F1"/>
-    <circle cx="11" cy="7.5" r="1.25" fill="#EFF0F1"/>
-    <circle cx="15.5" cy="7.5" r="1.25" fill="#EFF0F1"/>
-    <rect x="3" y="15.4" width="10.5" height="2.8" rx="1.4" fill="#EFF0F1"/>
-    <path d="M15.8 14 H18.6 M17.2 14 V19.6 M15.8 19.6 H18.6" fill="none" stroke="#EFF0F1" stroke-width="1.4" stroke-linecap="round"/>
+    <rect x="1.5" y="5.5" width="19" height="11" rx="5.5" fill="none" stroke="#EFF0F1" stroke-width="1.7"/>
+    <circle cx="6.5" cy="11" r="1.35" fill="#EFF0F1"/>
+    <circle cx="11" cy="11" r="1.35" fill="#EFF0F1"/>
+    <circle cx="15.5" cy="11" r="1.35" fill="#EFF0F1"/>
   </g>
   <!-- Crisp disabled slash -->
-  <line x1="3.5" y1="18.8" x2="18.5" y2="3.2" stroke="#EFF0F1" stroke-opacity="0.88" stroke-width="1.8" stroke-linecap="round"/>
+  <line x1="4" y1="17.5" x2="18" y2="4.5" stroke="#EFF0F1" stroke-opacity="0.88" stroke-width="1.8" stroke-linecap="round"/>
 </svg>
