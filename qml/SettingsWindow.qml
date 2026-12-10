@@ -4,14 +4,34 @@ import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-Window {
+ApplicationWindow {
   id: settingsWin
   title: "KPop Settings"
-  width: 700
-  height: 560
-  minimumWidth: 580
-  minimumHeight: 460
+  width: 780
+  height: 580
+  minimumWidth: 660
+  minimumHeight: 480
   visible: false
+
+  Kirigami.Theme.colorSet: Kirigami.Theme.Window
+  color: Kirigami.Theme.backgroundColor
+
+  readonly property color dividerColor: Qt.rgba(
+    Kirigami.Theme.textColor.r,
+    Kirigami.Theme.textColor.g,
+    Kirigami.Theme.textColor.b,
+    0.16
+  )
+  readonly property color cardBgColor: Kirigami.Theme.alternateBackgroundColor
+  readonly property color subtleTextColor: Qt.rgba(
+    Kirigami.Theme.textColor.r,
+    Kirigami.Theme.textColor.g,
+    Kirigami.Theme.textColor.b,
+    0.68
+  )
+
+  property int currentSection: 0
+  property string activeColorTarget: ""
 
   onClosing: function(close) {
     close.accepted = false
@@ -48,12 +68,16 @@ Window {
     )
   }
 
-  SystemPalette {
-    id: sysPalette
-    colorGroup: SystemPalette.Active
+  function actionsForCategory(cat) {
+    const out = []
+    const all = configManager.allActionsModel
+    for (let i = 0; i < all.length; ++i) {
+      if (all[i].category === cat) {
+        out.push(all[i])
+      }
+    }
+    return out
   }
-
-  property string activeColorTarget: ""
 
   ColorDialog {
     id: colorPicker
@@ -68,53 +92,166 @@ Window {
     }
   }
 
-  function actionsForCategory(cat) {
-    const out = []
-    const all = configManager.allActionsModel
-    for (let i = 0; i < all.length; ++i) {
-      if (all[i].category === cat) {
-        out.push(all[i])
+  component SettingsCard: Rectangle {
+    default property alias content: innerCol.data
+    property string heading: ""
+    Layout.fillWidth: true
+    radius: 8
+    color: settingsWin.cardBgColor
+    border.width: 1
+    border.color: settingsWin.dividerColor
+    implicitHeight: innerCol.implicitHeight + 24
+
+    ColumnLayout {
+      id: innerCol
+      anchors.fill: parent
+      anchors.margins: 12
+      spacing: 10
+
+      Label {
+        visible: heading.length > 0
+        text: heading
+        font.bold: true
+        font.pointSize: 10
+        color: Kirigami.Theme.textColor
       }
     }
-    return out
   }
 
-  ColumnLayout {
+  RowLayout {
     anchors.fill: parent
-    anchors.margins: 12
-    spacing: 10
+    spacing: 0
 
-    TabBar {
-      id: tabBar
-      Layout.fillWidth: true
+    // Left Navigation Sidebar
+    Rectangle {
+      Layout.preferredWidth: 204
+      Layout.fillHeight: true
+      color: Kirigami.Theme.alternateBackgroundColor
 
-      TabButton { text: "General & Trigger" }
-      TabButton { text: "Actions" }
-      TabButton { text: "Appearance & Wayland" }
-      TabButton { text: "Exclusions" }
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.margins: 10
+        spacing: 4
+
+        RowLayout {
+          Layout.fillWidth: true
+          Layout.bottomMargin: 8
+          Layout.leftMargin: 6
+          spacing: 8
+
+          Kirigami.Icon {
+            source: "edit-select-text"
+            implicitWidth: 22
+            implicitHeight: 22
+          }
+
+          ColumnLayout {
+            spacing: 0
+            Label {
+              text: "KPop"
+              font.bold: true
+              font.pointSize: 11
+              color: Kirigami.Theme.textColor
+            }
+            Label {
+              text: "Plasma 6 Wayland"
+              font.pointSize: 8
+              color: settingsWin.subtleTextColor
+            }
+          }
+        }
+
+        Repeater {
+          model: [
+            { title: "General & Trigger", icon: "configure" },
+            { title: "Actions", icon: "view-list-icons" },
+            { title: "Appearance & Wayland", icon: "preferences-desktop-color" },
+            { title: "Exclusions", icon: "window-close" }
+          ]
+
+          delegate: ItemDelegate {
+            id: navItem
+            required property var modelData
+            required property int index
+            Layout.fillWidth: true
+            highlighted: settingsWin.currentSection === index
+            padding: 8
+            onClicked: settingsWin.currentSection = index
+
+            background: Rectangle {
+              radius: 6
+              color: navItem.highlighted
+                ? Kirigami.Theme.highlightColor
+                : navItem.hovered
+                ? Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.08)
+                : "transparent"
+            }
+
+            contentItem: RowLayout {
+              spacing: 10
+
+              Kirigami.Icon {
+                source: navItem.modelData.icon
+                isMask: true
+                color: navItem.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                implicitWidth: 16
+                implicitHeight: 16
+              }
+
+              Label {
+                Layout.fillWidth: true
+                text: navItem.modelData.title
+                color: navItem.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                font.weight: navItem.highlighted ? Font.DemiBold : Font.Normal
+                elide: Text.ElideRight
+              }
+            }
+          }
+        }
+
+        Item { Layout.fillHeight: true }
+
+        Label {
+          Layout.fillWidth: true
+          Layout.leftMargin: 6
+          text: configManager.autoPopupEnabled ? "Status: Active" : "Status: Paused"
+          font.pointSize: 8
+          color: settingsWin.subtleTextColor
+        }
+      }
     }
 
-    StackLayout {
+    // Subtle Vertical Divider
+    Rectangle {
+      Layout.preferredWidth: 1
+      Layout.fillHeight: true
+      color: settingsWin.dividerColor
+    }
+
+    // Right Content Pane
+    ColumnLayout {
       Layout.fillWidth: true
       Layout.fillHeight: true
-      currentIndex: tabBar.currentIndex
+      spacing: 0
 
-      // Tab 0: General & Trigger
-      ScrollView {
-        clip: true
-        contentWidth: availableWidth
+      StackLayout {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        currentIndex: settingsWin.currentSection
 
-        ColumnLayout {
-          width: parent.width - 16
-          spacing: 12
+        // Section 0: General & Trigger
+        ScrollView {
+          clip: true
+          contentWidth: availableWidth
 
-          GroupBox {
-            title: "Startup & Activation"
-            Layout.fillWidth: true
+          ColumnLayout {
+            width: parent.width - 24
+            x: 12
+            y: 12
+            spacing: 12
 
-            ColumnLayout {
-              anchors.fill: parent
-              spacing: 8
+            SettingsCard {
+              heading: "Startup & Activation"
 
               Switch {
                 id: autoPopupSwitch
@@ -137,15 +274,9 @@ Window {
                 onToggled: settingsWin.saveGeneral()
               }
             }
-          }
 
-          GroupBox {
-            title: "Auto-Dismiss Timer"
-            Layout.fillWidth: true
-
-            ColumnLayout {
-              anchors.fill: parent
-              spacing: 6
+            SettingsCard {
+              heading: "Auto-Dismiss Timer"
 
               RowLayout {
                 Layout.fillWidth: true
@@ -188,128 +319,125 @@ Window {
 
               Label {
                 text: "Timer pauses automatically while your cursor hovers over the popup bar."
-                opacity: 0.7
-                font.pointSize: 9
+                color: settingsWin.subtleTextColor
+                font.pointSize: 8
               }
             }
-          }
 
-          GroupBox {
-            title: "Selection Bounds & Search Engine"
-            Layout.fillWidth: true
+            SettingsCard {
+              heading: "Selection Bounds & Search Engine"
 
-            GridLayout {
-              anchors.fill: parent
-              columns: 2
-              columnSpacing: 12
-              rowSpacing: 8
-
-              Label { text: "Debounce delay (ms):" }
-              SpinBox {
-                id: debounceSpin
-                from: 0
-                to: 2000
-                stepSize: 20
-                value: configManager.debounceMs
-                onValueModified: settingsWin.saveGeneral()
-              }
-
-              Label { text: "Minimum characters:" }
-              SpinBox {
-                id: minCharsSpin
-                from: 1
-                to: 100
-                value: configManager.minChars
-                onValueModified: settingsWin.saveGeneral()
-              }
-
-              Label { text: "Maximum characters:" }
-              SpinBox {
-                id: maxCharsSpin
-                from: 50
-                to: 50000
-                stepSize: 100
-                value: configManager.maxChars
-                onValueModified: settingsWin.saveGeneral()
-              }
-
-              Label { text: "Search Engine URL:" }
-              TextField {
-                id: searchUrlField
+              GridLayout {
                 Layout.fillWidth: true
-                text: configManager.searchEngineUrl
-                placeholderText: "https://duckduckgo.com/?q={{QUERY}}"
-                onEditingFinished: settingsWin.saveGeneral()
-              }
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 8
 
-              Label { text: "Presets:" }
-              Flow {
-                Layout.fillWidth: true
-                spacing: 6
+                Label { text: "Debounce delay (ms):" }
+                SpinBox {
+                  id: debounceSpin
+                  from: 0
+                  to: 2000
+                  stepSize: 20
+                  value: configManager.debounceMs
+                  onValueModified: settingsWin.saveGeneral()
+                }
 
-                Button {
-                  text: "DuckDuckGo"
-                  onClicked: {
-                    searchUrlField.text = "https://duckduckgo.com/?q={{QUERY}}"
-                    settingsWin.saveGeneral()
-                  }
+                Label { text: "Minimum characters:" }
+                SpinBox {
+                  id: minCharsSpin
+                  from: 1
+                  to: 100
+                  value: configManager.minChars
+                  onValueModified: settingsWin.saveGeneral()
                 }
-                Button {
-                  text: "Kagi"
-                  onClicked: {
-                    searchUrlField.text = "https://kagi.com/search?q={{QUERY}}"
-                    settingsWin.saveGeneral()
-                  }
+
+                Label { text: "Maximum characters:" }
+                SpinBox {
+                  id: maxCharsSpin
+                  from: 50
+                  to: 50000
+                  stepSize: 100
+                  value: configManager.maxChars
+                  onValueModified: settingsWin.saveGeneral()
                 }
-                Button {
-                  text: "Google"
-                  onClicked: {
-                    searchUrlField.text = "https://www.google.com/search?q={{QUERY}}"
-                    settingsWin.saveGeneral()
-                  }
+
+                Label { text: "Search Engine URL:" }
+                TextField {
+                  id: searchUrlField
+                  Layout.fillWidth: true
+                  text: configManager.searchEngineUrl
+                  placeholderText: "https://duckduckgo.com/?q={{QUERY}}"
+                  onEditingFinished: settingsWin.saveGeneral()
                 }
-                Button {
-                  text: "KDE API Docs"
-                  onClicked: {
-                    searchUrlField.text = "https://api.kde.org/search.html?query={{QUERY}}"
-                    settingsWin.saveGeneral()
+
+                Label { text: "Presets:" }
+                Flow {
+                  Layout.fillWidth: true
+                  spacing: 6
+
+                  Button {
+                    text: "DuckDuckGo"
+                    onClicked: {
+                      searchUrlField.text = "https://duckduckgo.com/?q={{QUERY}}"
+                      settingsWin.saveGeneral()
+                    }
+                  }
+                  Button {
+                    text: "Kagi"
+                    onClicked: {
+                      searchUrlField.text = "https://kagi.com/search?q={{QUERY}}"
+                      settingsWin.saveGeneral()
+                    }
+                  }
+                  Button {
+                    text: "Google"
+                    onClicked: {
+                      searchUrlField.text = "https://www.google.com/search?q={{QUERY}}"
+                      settingsWin.saveGeneral()
+                    }
+                  }
+                  Button {
+                    text: "KDE API Docs"
+                    onClicked: {
+                      searchUrlField.text = "https://api.kde.org/search.html?query={{QUERY}}"
+                      settingsWin.saveGeneral()
+                    }
                   }
                 }
               }
             }
+
+            Item { implicitHeight: 12 }
           }
         }
-      }
 
-      // Tab 1: Actions (Grouped by category)
-      ScrollView {
-        clip: true
-        contentWidth: availableWidth
+        // Section 1: Actions
+        ScrollView {
+          clip: true
+          contentWidth: availableWidth
 
-        ColumnLayout {
-          width: parent.width - 16
-          spacing: 12
+          ColumnLayout {
+            width: parent.width - 24
+            x: 12
+            y: 12
+            spacing: 12
 
-          Repeater {
-            model: [
-              { key: "core", title: "Core Actions" },
-              { key: "detector", title: "Smart Detectors" },
-              { key: "transform", title: "Text Transforms" },
-              { key: "custom", title: "Custom & KDE Actions" }
-            ]
+            Repeater {
+              model: [
+                { key: "core", title: "Core Actions" },
+                { key: "detector", title: "Smart Detectors" },
+                { key: "transform", title: "Text Transforms" },
+                { key: "custom", title: "Custom & KDE Actions" }
+              ]
 
-            delegate: GroupBox {
-              id: catBox
-              required property var modelData
-              title: modelData.title
-              Layout.fillWidth: true
-
-              ColumnLayout {
-                anchors.fill: parent
-                spacing: 6
+              delegate: SettingsCard {
+                id: catCard
+                required property var modelData
+                heading: modelData.title
 
                 Repeater {
-                  model: settingsWin.actionsForCategory(catBox.modelData.key)
+                  model: settingsWin.actionsForCategory(catCard.modelData.key)
 
                   delegate: RowLayout {
                     required property var modelData
@@ -351,93 +479,90 @@ Window {
                 }
               }
             }
+
+            Item { implicitHeight: 12 }
           }
         }
-      }
 
-      // Tab 2: Appearance & Wayland
-      ScrollView {
-        clip: true
-        contentWidth: availableWidth
+        // Section 2: Appearance & Wayland
+        ScrollView {
+          clip: true
+          contentWidth: availableWidth
 
-        ColumnLayout {
-          width: parent.width - 16
-          spacing: 12
+          ColumnLayout {
+            width: parent.width - 24
+            x: 12
+            y: 12
+            spacing: 12
 
-          GroupBox {
-            title: "Popup Bar & Wayland Layer"
-            Layout.fillWidth: true
+            SettingsCard {
+              heading: "Popup Bar & Wayland Layer"
 
-            GridLayout {
-              anchors.fill: parent
-              columns: 2
-              columnSpacing: 12
-              rowSpacing: 10
-
-              Label { text: "Popup theme:" }
-              ComboBox {
-                id: themeCombo
+              GridLayout {
                 Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                  { label: "Follow Plasma System Palette", value: "system" },
-                  { label: "Breeze Dark", value: "breeze-dark" },
-                  { label: "Breeze Light", value: "breeze-light" },
-                  { label: "Custom Colors", value: "custom" }
-                ]
-                currentIndex: Math.max(0, indexOfValue(configManager.popupTheme))
-                onActivated: settingsWin.saveWayland()
-              }
+                columns: 2
+                columnSpacing: 12
+                rowSpacing: 10
 
-              Label { text: "LayerShell level:" }
-              ComboBox {
-                id: layerCombo
-                Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                  { label: "Overlay (above fullscreen & panels)", value: "overlay" },
-                  { label: "Top (above normal windows)", value: "top" }
-                ]
-                currentIndex: Math.max(0, indexOfValue(configManager.layerLevel))
-                onActivated: settingsWin.saveWayland()
-              }
+                Label { text: "Popup theme:" }
+                ComboBox {
+                  id: themeCombo
+                  Layout.fillWidth: true
+                  textRole: "label"
+                  valueRole: "value"
+                  model: [
+                    { label: "Follow Plasma System Palette", value: "system" },
+                    { label: "Breeze Dark", value: "breeze-dark" },
+                    { label: "Breeze Light", value: "breeze-light" },
+                    { label: "Custom Colors", value: "custom" }
+                  ]
+                  currentIndex: Math.max(0, indexOfValue(configManager.popupTheme))
+                  onActivated: settingsWin.saveWayland()
+                }
 
-              Label { text: "Cursor vertical offset (px):" }
-              SpinBox {
-                id: offsetSpin
-                from: 0
-                to: 120
-                value: configManager.cursorOffsetY
-                onValueModified: settingsWin.saveWayland()
-              }
+                Label { text: "LayerShell level:" }
+                ComboBox {
+                  id: layerCombo
+                  Layout.fillWidth: true
+                  textRole: "label"
+                  valueRole: "value"
+                  model: [
+                    { label: "Overlay (above fullscreen & panels)", value: "overlay" },
+                    { label: "Top (above normal windows)", value: "top" }
+                  ]
+                  currentIndex: Math.max(0, indexOfValue(configManager.layerLevel))
+                  onActivated: settingsWin.saveWayland()
+                }
 
-              Label { text: "Paste-back backend:" }
-              ComboBox {
-                id: backendCombo
-                Layout.fillWidth: true
-                textRole: "label"
-                valueRole: "value"
-                model: [
-                  { label: "libei + RemoteDesktop Portal (native Wayland)", value: "libei" },
-                  { label: "ydotool (uinput key injection)", value: "ydotool" },
-                  { label: "Clipboard only (manual Ctrl+V)", value: "wlcopy" }
-                ]
-                currentIndex: Math.max(0, indexOfValue(configManager.pasteBackend))
-                onActivated: settingsWin.saveWayland()
+                Label { text: "Cursor vertical offset (px):" }
+                SpinBox {
+                  id: offsetSpin
+                  from: 0
+                  to: 120
+                  value: configManager.cursorOffsetY
+                  onValueModified: settingsWin.saveWayland()
+                }
+
+                Label { text: "Paste-back backend:" }
+                ComboBox {
+                  id: backendCombo
+                  Layout.fillWidth: true
+                  textRole: "label"
+                  valueRole: "value"
+                  model: [
+                    { label: "libei + RemoteDesktop Portal (native Wayland)", value: "libei" },
+                    { label: "ydotool (uinput key injection)", value: "ydotool" },
+                    { label: "Clipboard only (manual Ctrl+V)", value: "wlcopy" }
+                  ]
+                  currentIndex: Math.max(0, indexOfValue(configManager.pasteBackend))
+                  onActivated: settingsWin.saveWayland()
+                }
               }
             }
-          }
 
-          GroupBox {
-            title: "Custom Popup Colors"
-            Layout.fillWidth: true
-            visible: themeCombo.currentValue === "custom"
-
-            ColumnLayout {
-              anchors.fill: parent
-              spacing: 10
+            SettingsCard {
+              heading: "Custom Popup Colors"
+              visible: themeCombo.currentValue === "custom"
 
               GridLayout {
                 Layout.fillWidth: true
@@ -453,7 +578,7 @@ Window {
                     radius: 5
                     color: configManager.customBgColor
                     border.width: 1
-                    border.color: sysPalette.mid
+                    border.color: settingsWin.dividerColor
                   }
                   onClicked: {
                     settingsWin.activeColorTarget = "bg"
@@ -477,7 +602,7 @@ Window {
                     radius: 5
                     color: configManager.customBorderColor
                     border.width: 1
-                    border.color: sysPalette.mid
+                    border.color: settingsWin.dividerColor
                   }
                   onClicked: {
                     settingsWin.activeColorTarget = "border"
@@ -501,7 +626,7 @@ Window {
                     radius: 5
                     color: configManager.customTextColor
                     border.width: 1
-                    border.color: sysPalette.mid
+                    border.color: settingsWin.dividerColor
                   }
                   onClicked: {
                     settingsWin.activeColorTarget = "text"
@@ -525,7 +650,7 @@ Window {
                     radius: 5
                     color: configManager.customHoverColor
                     border.width: 1
-                    border.color: sysPalette.mid
+                    border.color: settingsWin.dividerColor
                   }
                   onClicked: {
                     settingsWin.activeColorTarget = "hover"
@@ -551,105 +676,172 @@ Window {
                 }
               }
             }
-          }
 
-          GroupBox {
-            id: previewBox
-            title: "Live Preview"
-            Layout.fillWidth: true
+            SettingsCard {
+              id: previewCard
+              heading: "Live Preview"
 
-            property color previewBg: configManager.popupTheme === "custom"
-              ? configManager.customBgColor
-              : configManager.popupTheme === "breeze-light"
-              ? "#FCFCFC"
-              : configManager.popupTheme === "breeze-dark"
-              ? "#1B1E20"
-              : sysPalette.window
-            property color previewBorder: configManager.popupTheme === "custom"
-              ? configManager.customBorderColor
-              : configManager.popupTheme === "breeze-light"
-              ? "#D5DAE0"
-              : configManager.popupTheme === "breeze-dark"
-              ? "#31363B"
-              : sysPalette.mid
-            property color previewText: configManager.popupTheme === "custom"
-              ? configManager.customTextColor
-              : configManager.popupTheme === "breeze-light"
-              ? "#232629"
-              : configManager.popupTheme === "breeze-dark"
-              ? "#EFF0F1"
-              : sysPalette.windowText
-            property color previewHover: configManager.popupTheme === "custom"
-              ? configManager.customHoverColor
-              : "#1D99F3"
+              property color previewBg: configManager.popupTheme === "custom"
+                ? configManager.customBgColor
+                : configManager.popupTheme === "breeze-light"
+                ? "#FCFCFC"
+                : configManager.popupTheme === "breeze-dark"
+                ? "#1B1E20"
+                : Kirigami.Theme.backgroundColor
+              property color previewBorder: configManager.popupTheme === "custom"
+                ? configManager.customBorderColor
+                : configManager.popupTheme === "breeze-light"
+                ? "#D5DAE0"
+                : configManager.popupTheme === "breeze-dark"
+                ? "#31363B"
+                : settingsWin.dividerColor
+              property color previewText: configManager.popupTheme === "custom"
+                ? configManager.customTextColor
+                : configManager.popupTheme === "breeze-light"
+                ? "#232629"
+                : configManager.popupTheme === "breeze-dark"
+                ? "#EFF0F1"
+                : Kirigami.Theme.textColor
+              property color previewHover: configManager.popupTheme === "custom"
+                ? configManager.customHoverColor
+                : "#1D99F3"
 
-            Item {
-              anchors.fill: parent
-              implicitHeight: 56
+              Item {
+                Layout.fillWidth: true
+                implicitHeight: 56
 
-              Rectangle {
-                anchors.centerIn: parent
-                radius: 10
-                color: previewBox.previewBg
-                border.width: 1
-                border.color: previewBox.previewBorder
-                implicitWidth: previewRow.implicitWidth + 12
-                implicitHeight: previewRow.implicitHeight + 10
-
-                RowLayout {
-                  id: previewRow
+                Rectangle {
                   anchors.centerIn: parent
-                  spacing: 2
+                  radius: 10
+                  color: previewCard.previewBg
+                  border.width: 1
+                  border.color: previewCard.previewBorder
+                  implicitWidth: previewRow.implicitWidth + 12
+                  implicitHeight: previewRow.implicitHeight + 10
 
-                  Repeater {
-                    model: [
-                      { icon: "edit-cut", label: "", iconOnly: true },
-                      { icon: "edit-copy", label: "", iconOnly: true },
-                      { icon: "edit-paste", label: "", iconOnly: true },
-                      { icon: "", label: "Search", iconOnly: false },
-                      { icon: "", label: "UPPER", iconOnly: false }
-                    ]
+                  RowLayout {
+                    id: previewRow
+                    anchors.centerIn: parent
+                    spacing: 2
 
-                    delegate: Button {
-                      id: prevBtn
-                      required property var modelData
-                      flat: true
-                      padding: 6
-                      leftPadding: modelData.iconOnly ? 8 : 10
-                      rightPadding: modelData.iconOnly ? 8 : 10
+                    Repeater {
+                      model: [
+                        { icon: "edit-cut", label: "", iconOnly: true },
+                        { icon: "edit-copy", label: "", iconOnly: true },
+                        { icon: "edit-paste", label: "", iconOnly: true },
+                        { icon: "", label: "Search", iconOnly: false },
+                        { icon: "", label: "UPPER", iconOnly: false }
+                      ]
 
-                      contentItem: Item {
-                        implicitWidth: prevBtn.modelData.iconOnly ? prevIcon.implicitWidth : prevTxt.implicitWidth
-                        implicitHeight: Math.max(prevIcon.implicitHeight, prevTxt.implicitHeight)
+                      delegate: Button {
+                        id: prevBtn
+                        required property var modelData
+                        flat: true
+                        padding: 6
+                        leftPadding: modelData.iconOnly ? 8 : 10
+                        rightPadding: modelData.iconOnly ? 8 : 10
 
-                        Kirigami.Icon {
-                          id: prevIcon
-                          anchors.centerIn: parent
-                          visible: prevBtn.modelData.iconOnly
-                          source: prevBtn.modelData.icon
-                          isMask: true
-                          color: prevBtn.hovered ? "#FFFFFF" : previewBox.previewText
-                          implicitWidth: 16
-                          implicitHeight: 16
+                        contentItem: Item {
+                          implicitWidth: prevBtn.modelData.iconOnly ? prevIcon.implicitWidth : prevTxt.implicitWidth
+                          implicitHeight: Math.max(prevIcon.implicitHeight, prevTxt.implicitHeight)
+
+                          Kirigami.Icon {
+                            id: prevIcon
+                            anchors.centerIn: parent
+                            visible: prevBtn.modelData.iconOnly
+                            source: prevBtn.modelData.icon
+                            isMask: true
+                            color: prevBtn.hovered ? "#FFFFFF" : previewCard.previewText
+                            implicitWidth: 16
+                            implicitHeight: 16
+                          }
+
+                          Text {
+                            id: prevTxt
+                            anchors.centerIn: parent
+                            visible: !prevBtn.modelData.iconOnly
+                            text: prevBtn.modelData.label
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            color: prevBtn.hovered ? "#FFFFFF" : previewCard.previewText
+                          }
                         }
 
-                        Text {
-                          id: prevTxt
-                          anchors.centerIn: parent
-                          visible: !prevBtn.modelData.iconOnly
-                          text: prevBtn.modelData.label
-                          font.pixelSize: 12
-                          font.weight: Font.Medium
-                          color: prevBtn.hovered ? "#FFFFFF" : previewBox.previewText
+                        background: Rectangle {
+                          radius: 7
+                          color: prevBtn.hovered ? previewCard.previewHover : "transparent"
                         }
-                      }
-
-                      background: Rectangle {
-                        radius: 7
-                        color: prevBtn.hovered ? previewBox.previewHover : "transparent"
                       }
                     }
                   }
+                }
+              }
+            }
+
+            Item { implicitHeight: 12 }
+          }
+        }
+
+        // Section 3: Exclusions
+        ColumnLayout {
+          Layout.margins: 12
+          spacing: 12
+
+          SettingsCard {
+            heading: "Excluded Applications"
+            Layout.fillHeight: true
+
+            Label {
+              Layout.fillWidth: true
+              wrapMode: Text.WordWrap
+              color: settingsWin.subtleTextColor
+              text: "Auto-popup is suppressed in windows matching these KWin resourceClass identifiers (global shortcut still works)."
+            }
+
+            RowLayout {
+              Layout.fillWidth: true
+              spacing: 8
+
+              TextField {
+                id: newExcludeField
+                Layout.fillWidth: true
+                placeholderText: "e.g. org.kde.konsole or org.keepassxc.KeePassXC"
+                onAccepted: addExcludeBtn.clicked()
+              }
+
+              Button {
+                id: addExcludeBtn
+                text: "Add"
+                icon.name: "list-add"
+                onClicked: {
+                  if (configManager.addExcludedWindowClass(newExcludeField.text)) {
+                    newExcludeField.text = ""
+                  }
+                }
+              }
+            }
+
+            ListView {
+              Layout.fillWidth: true
+              Layout.fillHeight: true
+              clip: true
+              model: configManager.excludedWindowClasses
+              spacing: 4
+
+              delegate: RowLayout {
+                required property string modelData
+                width: ListView.view.width
+                spacing: 8
+
+                Label {
+                  Layout.fillWidth: true
+                  text: modelData
+                }
+
+                Button {
+                  text: "Remove"
+                  icon.name: "list-remove"
+                  onClicked: configManager.removeExcludedWindowClass(modelData)
                 }
               }
             }
@@ -657,80 +849,31 @@ Window {
         }
       }
 
-      // Tab 3: Exclusions
-      ColumnLayout {
+      // Footer Divider + Bar
+      Rectangle {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 1
+        color: settingsWin.dividerColor
+      }
+
+      RowLayout {
+        Layout.fillWidth: true
+        Layout.margins: 10
         spacing: 10
 
         Label {
           Layout.fillWidth: true
-          wrapMode: Text.WordWrap
-          text: "Auto-popup is suppressed in windows matching these KWin resourceClass identifiers (global shortcut still works)."
+          text: "Config: " + configManager.activeConfigPath
+          color: settingsWin.subtleTextColor
+          font.pointSize: 8
+          elide: Text.ElideMiddle
         }
 
-        RowLayout {
-          Layout.fillWidth: true
-          spacing: 8
-
-          TextField {
-            id: newExcludeField
-            Layout.fillWidth: true
-            placeholderText: "e.g. org.kde.konsole or org.keepassxc.KeePassXC"
-            onAccepted: addExcludeBtn.clicked()
-          }
-
-          Button {
-            id: addExcludeBtn
-            text: "Add"
-            icon.name: "list-add"
-            onClicked: {
-              if (configManager.addExcludedWindowClass(newExcludeField.text)) {
-                newExcludeField.text = ""
-              }
-            }
-          }
+        Button {
+          text: "Close"
+          icon.name: "dialog-close"
+          onClicked: settingsWin.hide()
         }
-
-        ListView {
-          Layout.fillWidth: true
-          Layout.fillHeight: true
-          clip: true
-          model: configManager.excludedWindowClasses
-          spacing: 4
-
-          delegate: RowLayout {
-            required property string modelData
-            width: ListView.view.width
-            spacing: 8
-
-            Label {
-              Layout.fillWidth: true
-              text: modelData
-            }
-
-            Button {
-              text: "Remove"
-              icon.name: "list-remove"
-              onClicked: configManager.removeExcludedWindowClass(modelData)
-            }
-          }
-        }
-      }
-    }
-
-    RowLayout {
-      Layout.fillWidth: true
-
-      Label {
-        Layout.fillWidth: true
-        text: "Config: " + configManager.activeConfigPath
-        opacity: 0.65
-        font.pointSize: 8
-        elide: Text.ElideMiddle
-      }
-
-      Button {
-        text: "Close"
-        onClicked: settingsWin.hide()
       }
     }
   }

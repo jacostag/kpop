@@ -4,6 +4,7 @@
 #include <QDBusInterface>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickStyle>
 #include <QQuickWindow>
 #include <QScreen>
 #include <QWindow>
@@ -45,6 +46,10 @@ int main(int argc, char *argv[])
   app.setOrganizationDomain(QStringLiteral("kde.org"));
   app.setDesktopFileName(QStringLiteral("org.kde.kpop"));
   app.setQuitOnLastWindowClosed(false);
+
+  if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+  }
 
   // Single-instance guard: if kpop is already running, open its Settings window and exit
   QDBusConnection bus = QDBusConnection::sessionBus();

@@ -9,6 +9,7 @@ ExecStart=%h/.local/bin/kpop
 Restart=on-failure
 RestartSec=2
 Environment=QT_QPA_PLATFORM=wayland
+Environment=QT_QUICK_CONTROLS_STYLE=org.kde.desktop
 
 [Install]
 WantedBy=plasma-workspace.target
