@@ -1,0 +1,168 @@
+#include <QtTest>
+
+#include <QDir>
+#include <QFile>
+#include <QTemporaryDir>
+
+#include "ActionRunner.h"
+#include "ConfigManager.h"
+#include "SelectionMonitor.h"
+
+class TestKPopCore : public QObject
+{
+  Q_OBJECT
+
+private Q_SLOTS:
+  void loadsDefaultConfigAndCustomOverrides()
+  {
+    ConfigManager cfg;
+    const QString defaultPath = QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json");
+    QVERIFY(cfg.loadFromFile(defaultPath));
+    QCOMPARE(cfg.settings().appName, QStringLiteral("KPop"));
+    QCOMPARE(cfg.settings().debounceMs, 140);
+    QCOMPARE(cfg.settings().popupTheme, QStringLiteral("system"));
+    QCOMPARE(cfg.settings().pasteBackend, QStringLiteral("libei"));
+    QCOMPARE(cfg.extensions().size(), 16);
+
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString customPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QFile out(customPath);
+    QVERIFY(out.open(QIODevice::WriteOnly));
+    out.write(R"({
+      "appName": "KPopCustom",
+      "searchEngineUrl": "https://kagi.com/search?q={{QUERY}}",
+      "trigger": {
+        "autoPopupEnabled": false,
+        "debounceMs": 250,
+        "minChars": 3,
+        "maxChars": 500,
+        "dismissTimeoutMs": 4000
+      },
+      "wayland": {
+        "layerLevel": "top",
+        "cursorOffsetY": 24,
+        "popupTheme": "breeze-dark",
+        "pasteBackend": "wlcopy"
+      },
+      "excludedWindowClasses": ["Alacritty"],
+      "actions": [
+        {
+          "id": "core-copy",
+          "name": "Copy",
+          "shortLabel": "Copy",
+          "category": "core",
+          "enabled": true,
+          "iconKey": "copy",
+          "matchRegex": "",
+          "executionKind": "clipboard_copy",
+          "payload": "",
+          "outputBehavior": "copy"
+        }
+      ]
+    })");
+    out.close();
+
+    QVERIFY(cfg.loadFromFile(customPath));
+    QCOMPARE(cfg.settings().appName, QStringLiteral("KPopCustom"));
+    QCOMPARE(cfg.settings().autoPopupEnabled, false);
+    QCOMPARE(cfg.settings().debounceMs, 250);
+    QCOMPARE(cfg.settings().minChars, 3);
+    QCOMPARE(cfg.settings().maxChars, 500);
+    QCOMPARE(cfg.settings().layerLevel, QStringLiteral("top"));
+    QCOMPARE(cfg.settings().cursorOffsetY, 24);
+    QCOMPARE(cfg.settings().popupTheme, QStringLiteral("breeze-dark"));
+    QCOMPARE(cfg.settings().pasteBackend, QStringLiteral("wlcopy"));
+    QCOMPARE(cfg.settings().searchEngineUrl, QStringLiteral("https://kagi.com/search?q={{QUERY}}"));
+    QCOMPARE(cfg.settings().excludedWindowClasses, QStringList{QStringLiteral("Alacritty")});
+    QCOMPARE(cfg.extensions().size(), 1);
+  }
+
+  void matchesSmartDetectorsAccurately()
+  {
+    ConfigManager cfg;
+    QVERIFY(cfg.loadFromFile(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json")));
+    ActionRunner runner(&cfg);
+
+    auto idsFor = [&runner](const QString &text) {
+      QStringList ids;
+      const QVariantList list = runner.matchingActions(text);
+      for (const QVariant &v : list) {
+        ids.append(v.toMap().value(QStringLiteral("id")).toString());
+      }
+      return ids;
+    };
+
+    const QStringList urlIds = idsFor(QStringLiteral("https://kde.org/?utm_source=test"));
+    QVERIFY(urlIds.contains(QStringLiteral("detect-url")));
+    QVERIFY(urlIds.contains(QStringLiteral("custom-clean-url")));
+    QVERIFY(!urlIds.contains(QStringLiteral("detect-email")));
+
+    const QStringList emailIds = idsFor(QStringLiteral("plasma-devel@kde.org"));
+    QVERIFY(emailIds.contains(QStringLiteral("detect-email")));
+    QVERIFY(!emailIds.contains(QStringLiteral("detect-url")));
+
+    const QStringList hexIds = idsFor(QStringLiteral("#1D99F3"));
+    QVERIFY(hexIds.contains(QStringLiteral("detect-hex")));
+
+    const QStringList pathIds = idsFor(QStringLiteral("~/.config/kpop/extensions.json"));
+    QVERIFY(pathIds.contains(QStringLiteral("detect-path")));
+
+    const QStringList jsonIds = idsFor(QStringLiteral("{\"a\":1}"));
+    QVERIFY(jsonIds.contains(QStringLiteral("tx-json")));
+  }
+
+  void runsBuiltinTransformsCorrectly()
+  {
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("uppercase"), QStringLiteral("hello kde")),
+      QStringLiteral("HELLO KDE")
+    );
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("lowercase"), QStringLiteral("HELLO KDE")),
+      QStringLiteral("hello kde")
+    );
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("titlecase"), QStringLiteral("hello kde plasma")),
+      QStringLiteral("Hello Kde Plasma")
+    );
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("camelcase"), QStringLiteral("hello_kde-plasma world")),
+      QStringLiteral("helloKdePlasmaWorld")
+    );
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("markdown_code"), QStringLiteral("kpop")),
+      QStringLiteral("`kpop`")
+    );
+    QCOMPARE(
+      ActionRunner::runBuiltinTransform(QStringLiteral("markdown_code"), QStringLiteral("line1\nline2")),
+      QStringLiteral("```\nline1\nline2\n```")
+    );
+    const QString pretty = ActionRunner::runBuiltinTransform(
+      QStringLiteral("json_pretty"),
+      QStringLiteral("{\"a\":1,\"b\":true}")
+    );
+    QVERIFY(pretty.contains(QLatin1Char('\n')));
+    QVERIFY(pretty.contains(QStringLiteral("\"a\": 1")));
+  }
+
+  void filtersExcludedWindowsAndBounds()
+  {
+    ConfigManager cfg;
+    QVERIFY(cfg.loadFromFile(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json")));
+    SelectionMonitor monitor(&cfg);
+
+    monitor.updatePointerContext(100, 200, QStringLiteral("org.kde.konsole"));
+    QVERIFY(monitor.isExcludedWindow());
+
+    monitor.updatePointerContext(100, 200, QStringLiteral("org.kde.kate"));
+    QVERIFY(!monitor.isExcludedWindow());
+
+    QVERIFY(!monitor.acceptsSelectionText(QStringLiteral("a")));
+    QVERIFY(monitor.acceptsSelectionText(QStringLiteral("ab")));
+    QVERIFY(!monitor.acceptsSelectionText(QString(4001, QLatin1Char('x'))));
+  }
+};
+
+QTEST_MAIN(TestKPopCore)
+#include "test_kpop_core.moc"

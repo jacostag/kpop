@@ -83,6 +83,9 @@ if(BUILD_TESTING)
   add_executable(test_kpop_core
     tests/test_kpop_core.cpp
   )
+  target_compile_definitions(test_kpop_core PRIVATE
+    KPOP_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+  )
   target_link_libraries(test_kpop_core PRIVATE
     kpop_core
     Qt6::Test
