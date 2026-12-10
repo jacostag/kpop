@@ -1,6 +1,6 @@
 # Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kpop
-pkgver=0.1.1
+pkgver=0.1.2
 pkgrel=1
 pkgdesc="KDE Plasma 6 Wayland floating selection toolbar with libei paste-back"
 arch=('x86_64')

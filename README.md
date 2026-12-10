@@ -5,13 +5,22 @@ Native **C++20 / Qt 6 / KF6 / LayerShellQt** floating selection toolbar for **KD
 ## Screenshots
 
 ### Floating Popup Bar
-![KPop Floating Popup Bar](docs/screenshots/popup-bar.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-bar_dark.png">
+  <img alt="KPop Floating Popup Bar" src="docs/screenshots/popup-bar.png">
+</picture>
 
 ### Settings — General & Triggers
-![KPop Settings General](docs/screenshots/settings-general.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general_dark.png">
+  <img alt="KPop Settings General" src="docs/screenshots/settings-general.png">
+</picture>
 
 ### Settings — Appearance & Custom Colors
-![KPop Settings Appearance](docs/screenshots/settings-appearance.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-appearance_dark.png">
+  <img alt="KPop Settings Appearance" src="docs/screenshots/settings-appearance.png">
+</picture>
 
 ## Features
 
