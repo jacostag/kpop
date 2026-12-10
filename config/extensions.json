@@ -4,9 +4,11 @@
   "searchEngineUrl": "https://duckduckgo.com/?q={{QUERY}}",
   "trigger": {
     "autoPopupEnabled": true,
+    "triggerMode": "selection",
     "debounceMs": 140,
     "minChars": 2,
     "maxChars": 4000,
+    "shortcutEnabled": true,
     "shortcutFallback": "Meta+Shift+Space",
     "dismissTimeoutMs": 6500,
     "klipperFallback": true
@@ -17,6 +19,7 @@
     "popupTheme": "system",
     "pasteBackend": "libei"
   },
+  "allowedWindowClasses": [],
   "excludedWindowClasses": [
     "org.keepassxc.KeePassXC",
     "org.kde.konsole",
@@ -176,6 +179,7 @@
       "shortLabel": "`Code`",
       "category": "transform",
       "enabled": true,
+      "iconOnly": true,
       "iconKey": "code",
       "matchRegex": "",
       "executionKind": "transform",
@@ -200,6 +204,7 @@
       "shortLabel": "Count",
       "category": "transform",
       "enabled": true,
+      "iconOnly": true,
       "iconKey": "hash",
       "matchRegex": "",
       "executionKind": "word_count",
@@ -219,18 +224,6 @@
       "outputBehavior": "open"
     },
     {
-      "id": "custom-klipper",
-      "name": "Pin to Klipper",
-      "shortLabel": "Klipper",
-      "category": "custom",
-      "enabled": false,
-      "iconKey": "layers",
-      "matchRegex": "",
-      "executionKind": "klipper",
-      "payload": "qdbus6 org.kde.klipper /klipper setClipboardContents \"$KPOP_TEXT\"",
-      "outputBehavior": "copy"
-    },
-    {
       "id": "custom-clean-url",
       "name": "Strip Tracking Params",
       "shortLabel": "Clean URL",
@@ -240,6 +233,42 @@
       "matchRegex": "^https?:\\/\\/.*[?&](utm_|fbclid|gclid)",
       "executionKind": "shell",
       "payload": "python3 -c 'import sys, urllib.parse as u; p=u.urlsplit(sys.argv[1]); q=[(k,v) for k,v in u.parse_qsl(p.query) if not k.startswith((\"utm_\",\"fbclid\",\"gclid\"))]; print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))' \"$KPOP_TEXT\"",
+      "outputBehavior": "copy"
+    },
+    {
+      "id": "custom-arch-wiki",
+      "name": "Arch Wiki Search",
+      "shortLabel": "ArchWiki",
+      "category": "custom",
+      "enabled": false,
+      "iconKey": "search",
+      "matchRegex": "",
+      "executionKind": "url",
+      "payload": "https://wiki.archlinux.org/index.php?search={{QUERY}}",
+      "outputBehavior": "open"
+    },
+    {
+      "id": "custom-sort-lines",
+      "name": "Sort Unique Lines",
+      "shortLabel": "Sort",
+      "category": "custom",
+      "enabled": false,
+      "iconKey": "filter",
+      "matchRegex": "[\\s\\S]*\\n[\\s\\S]*",
+      "executionKind": "shell",
+      "payload": "printf '%s\\n' \"$KPOP_TEXT\" | sort -u",
+      "outputBehavior": "replace"
+    },
+    {
+      "id": "custom-base64-decode",
+      "name": "Base64 Decode",
+      "shortLabel": "B64 Dec",
+      "category": "custom",
+      "enabled": false,
+      "iconKey": "code",
+      "matchRegex": "^[A-Za-z0-9+/]{8,}={0,2}$",
+      "executionKind": "shell",
+      "payload": "printf '%s' \"$KPOP_TEXT\" | base64 -d",
       "outputBehavior": "copy"
     }
   ]

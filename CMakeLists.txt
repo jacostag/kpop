@@ -76,6 +76,9 @@ qt_add_qml_module(kpop
   QML_FILES
     qml/PopBar.qml
     qml/SettingsWindow.qml
+  RESOURCES
+    qml/icons/markdown.svg
+    qml/icons/count.svg
 )
 
 target_link_libraries(kpop PRIVATE
