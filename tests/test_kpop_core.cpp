@@ -346,6 +346,102 @@ private Q_SLOTS:
     QCOMPARE(cfg.customTextColor(), QStringLiteral("#EFF0F1"));
     QCOMPARE(cfg.customHoverColor(), QStringLiteral("#1D99F3"));
   }
+
+  void enforcesRulesTriggerModesCustomActionsAndIcons()
+  {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cfgPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QVERIFY(QFile::copy(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json"), cfgPath));
+
+    ConfigManager cfg;
+    cfg.setWritableConfigPath(cfgPath);
+    QVERIFY(cfg.loadFromFile(cfgPath));
+
+    // Pin to Klipper is removed; 3 disabled custom examples are present
+    int customCount = 0;
+    for (const ExtensionEntry &e : cfg.allExtensions()) {
+      QVERIFY(e.id != QStringLiteral("custom-klipper"));
+      if (e.category == QStringLiteral("custom")) ++customCount;
+    }
+    QVERIFY(customCount >= 5);
+
+    // Markdown (M↓) and Count (+?) default to iconOnly + bundled SVG URLs
+    ActionRunner runner(&cfg);
+    const QVariantList matched = runner.matchingActions(QStringLiteral("hello world\nsecond line"));
+    bool sawMd = false;
+    bool sawCount = false;
+    for (const QVariant &v : matched) {
+      const QVariantMap m = v.toMap();
+      const QString id = m.value(QStringLiteral("id")).toString();
+      if (id == QStringLiteral("tx-markdown")) {
+        sawMd = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), true);
+        QVERIFY(m.value(QStringLiteral("iconName")).toString().endsWith(QStringLiteral("markdown.svg")));
+      } else if (id == QStringLiteral("tx-count")) {
+        sawCount = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), true);
+        QVERIFY(m.value(QStringLiteral("iconName")).toString().endsWith(QStringLiteral("count.svg")));
+      }
+    }
+    QVERIFY(sawMd && sawCount);
+    QCOMPARE(
+      runner.executeAction(QStringLiteral("tx-count"), QStringLiteral("hello world\nsecond line")),
+      QStringLiteral("4w · 23c · 2L")
+    );
+
+    // Custom action add & remove
+    QVERIFY(cfg.addCustomAction(
+      QStringLiteral("Reverse Text"),
+      QStringLiteral("Rev"),
+      QStringLiteral("shell"),
+      QStringLiteral("printf '%s' \"$KPOP_TEXT\" | rev"),
+      QString(),
+      QStringLiteral("copy"),
+      false
+    ));
+    QVERIFY(cfg.removeCustomAction(QStringLiteral("custom-reverse-text")));
+
+    // Rules: Allow list + Exclusion list active together
+    SelectionMonitor monitor(&cfg);
+    monitor.updatePointerContext(10, 10, QStringLiteral("org.kde.kate"));
+    QVERIFY(monitor.isWindowAllowed());
+    QVERIFY(monitor.recentWindowClasses().contains(QStringLiteral("org.kde.kate")));
+
+    QVERIFY(cfg.addAllowedWindowClass(QStringLiteral("org.kde.kate")));
+    QVERIFY(monitor.isWindowAllowed());
+    monitor.updatePointerContext(10, 10, QStringLiteral("firefox"));
+    QVERIFY(!monitor.isWindowAllowed());
+
+    // Exclusion overrides Allow list
+    monitor.updatePointerContext(10, 10, QStringLiteral("org.kde.kate"));
+    QVERIFY(cfg.addExcludedWindowClass(QStringLiteral("org.kde.kate")));
+    QVERIFY(!monitor.isWindowAllowed());
+
+    // Trigger modes: selection, copy, both, manual
+    QVERIFY(monitor.acceptsTriggerMode(QClipboard::Selection));
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Clipboard));
+
+    QVERIFY(cfg.saveGeneralSettings(true, 140, 2, 4000, 6500, true, cfg.searchEngineUrl(), QStringLiteral("copy")));
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Selection));
+    QVERIFY(monitor.acceptsTriggerMode(QClipboard::Clipboard));
+
+    QVERIFY(cfg.saveGeneralSettings(true, 140, 2, 4000, 6500, true, cfg.searchEngineUrl(), QStringLiteral("both")));
+    QVERIFY(monitor.acceptsTriggerMode(QClipboard::Selection));
+    QVERIFY(monitor.acceptsTriggerMode(QClipboard::Clipboard));
+
+    QVERIFY(cfg.saveGeneralSettings(true, 140, 2, 4000, 6500, true, cfg.searchEngineUrl(), QStringLiteral("manual")));
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Selection));
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Clipboard));
+
+    // Shortcut enable/disable + sequence persistence
+    QVERIFY(cfg.saveShortcutSettings(false, QStringLiteral("Meta+Alt+K")));
+    ConfigManager reloaded;
+    QVERIFY(reloaded.loadFromFile(cfgPath));
+    QCOMPARE(reloaded.shortcutEnabled(), false);
+    QCOMPARE(reloaded.shortcutFallback(), QStringLiteral("Meta+Alt+K"));
+    QCOMPARE(reloaded.triggerMode(), QStringLiteral("manual"));
+  }
 };
 
 QTEST_MAIN(TestKPopCore)
