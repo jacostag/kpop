@@ -1,29 +1,243 @@
 # KPop — KDE Plasma 6 Wayland Selection Bar
 
-Native C++20 / Qt 6 / KF6 / LayerShellQt floating selection toolbar for KDE Plasma 6 on Wayland, with persistent `libei` + `xdg-desktop-portal` RemoteDesktop key injection, a native Breeze Settings window, system tray icon, and live-reloaded JSON configuration.
+Native **C++20 / Qt 6 / KF6 / LayerShellQt** floating selection toolbar for **KDE Plasma 6 on Wayland**, with persistent `libei` + `xdg-desktop-portal` RemoteDesktop key injection, a native Breeze Settings window, system tray icon, mouse-shake trigger, and live-reloaded JSON configuration.
+
+## Screenshots
+
+### Floating Popup Bar
+![KPop Floating Popup Bar](docs/screenshots/popup-bar.png)
+
+### Settings — General & Triggers
+![KPop Settings General](docs/screenshots/settings-general.png)
+
+### Settings — Appearance & Custom Colors
+![KPop Settings Appearance](docs/screenshots/settings-appearance.png)
 
 ## Features
 
 - **Zero-Polling Wayland Detection**: Uses `KSystemClipboard` (`ext-data-control-v1`) with Klipper D-Bus fallback (`org.kde.klipper /klipper`).
-- **Flexible Trigger Modes**: Text Highlight (Primary Selection), Copy Only (`Ctrl+C`), Both, Mouse Shake (with Low/Medium/High sensitivity), or Global Shortcut (`KGlobalAccel`).
+- **Flexible Trigger Modes**: Text Highlight (Primary Selection), Copy Only (`Ctrl+C`), Both, **Mouse Shake** (Low / Medium / High sensitivity), or **Global Shortcut** (`KGlobalAccel`).
 - **Non-Focus-Stealing Floating Bar**: `LayerShellQt` overlay with icon-only Cut, Copy, Paste, Markdown (`M↓`), Count (`+?` inline readout), top floating hover labels, hover-pausable auto-dismiss timer, and a `⋮` Settings button.
-- **Native Wayland Paste-Back (`libei`)**: Lazy `org.freedesktop.portal.RemoteDesktop` session (`persist_mode = 2`) with `0600` restore token at `~/.config/kpop/portal-token`.
-- **System Tray & Breeze Settings**: `KStatusNotifierItem` tray icon (left-click toggles pause/resume, right-click opens Settings), desktop launcher (`org.kde.kpop.desktop`), custom popup colors with live preview, Allow/Exclusion Rules with app selector, custom actions, and `systemd --user` autostart toggle.
+- **Native Wayland Paste-Back (`libei`)**: Lazy `org.freedesktop.portal.RemoteDesktop` session (`persist_mode = 2`) with a `0600` restore token stored at `~/.config/kpop/portal-token`.
+- **System Tray, Rules & Customization**: `KStatusNotifierItem` tray icon (left-click toggles pause/resume, right-click opens Settings), desktop launcher (`org.kde.kpop.desktop`), custom popup colors with live preview, Allow/Exclusion Rules with searchable app picker, custom actions, and `systemd --user` autostart toggle.
 
-## Build & Install
+---
 
+## Installation
+
+### Prebuilt Packages (Recommended)
+
+Download the latest packages from **[GitHub Releases (Latest)](https://github.com/jacostag/kpop/releases/latest)**:
+
+#### Arch Linux / CachyOS / EndeavourOS
+Install either the source-built package or the `-bin` package:
 ```bash
+sudo pacman -U kpop-*-x86_64.pkg.tar.zst
+# or
+sudo pacman -U kpop-bin-*-x86_64.pkg.tar.zst
+```
+
+#### Fedora KDE
+```bash
+sudo dnf install ./kpop-*.x86_64.rpm
+```
+
+#### Debian Trixie / Ubuntu 25.04+
+```bash
+sudo apt install ./kpop_*_amd64.deb
+```
+
+#### Generic Linux (`tar.gz`)
+```bash
+sudo tar -C / -xzf kpop-*-linux-x86_64.tar.gz
+```
+*(Or extract to `~/.local` with `tar --strip-components=1 -C ~/.local -xzf kpop-*-linux-x86_64.tar.gz`.)*
+
+#### Enable KWin 6 Cursor Bridge & Start Service (After Package Install)
+```bash
+kwriteconfig6 --file kwinrc --group Plugins --key kwin-kpop-cursor-bridgeEnabled true
+qdbus6 org.kde.KWin /KWin reconfigure
+systemctl --user daemon-reload
+systemctl --user enable --now kpop.service
+```
+
+---
+
+### Build & Install from Source
+
+#### 1. Install Build Dependencies
+
+**Arch Linux / CachyOS / EndeavourOS:**
+```bash
+sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
+  qt6-base qt6-declarative layer-shell-qt kguiaddons kglobalaccel \
+  knotifications kcoreaddons kstatusnotifieritem kirigami \
+  qqc2-desktop-style libei wl-clipboard
+```
+
+**Fedora KDE:**
+```bash
+sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config \
+  qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
+  kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
+  kf6-kcoreaddons-devel kf6-kstatusnotifieritem-devel kf6-kirigami-devel \
+  kf6-qqc2-desktop-style libei-devel wl-clipboard
+```
+
+**Debian Trixie / Ubuntu 25.04+:**
+```bash
+sudo apt update && sudo apt install -y build-essential cmake ninja-build \
+  extra-cmake-modules pkg-config qt6-base-dev qt6-declarative-dev \
+  liblayershellqtinterface-dev libkf6guiaddons-dev libkf6globalaccel-dev \
+  libkf6notifications-dev libkf6coreaddons-dev libkf6statusnotifieritem-dev \
+  libkirigami-dev libei-dev wl-clipboard
+```
+
+#### 2. Compile & Install
+
+**Automated user install (Arch / CachyOS):**
+```bash
+git clone https://github.com/jacostag/kpop.git
+cd kpop
 chmod +x install.sh uninstall.sh
 ./install.sh
 ```
 
-Or build manually:
-
+**General manual build (any distro):**
 ```bash
+git clone https://github.com/jacostag/kpop.git
+cd kpop
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/.local"
 cmake --build build --parallel
 cmake --install build
 ```
+
+Then enable the KWin 6 cursor bridge and user service:
+```bash
+kpackagetool6 --type=KWin/Script -i kwin-helper
+kwriteconfig6 --file kwinrc --group Plugins --key kwin-kpop-cursor-bridgeEnabled true
+qdbus6 org.kde.KWin /KWin reconfigure
+mkdir -p ~/.config/systemd/user
+cp -f build/kpop.service ~/.config/systemd/user/kpop.service
+systemctl --user daemon-reload
+systemctl --user enable --now kpop.service
+```
+
+---
+
+## Custom Action Examples
+
+You can add custom actions directly in **Settings → Actions → Add Custom Action**, or by editing `~/.config/kpop/extensions.json` (KPop reloads automatically when saved).
+
+Shell actions receive the highlighted text in the `$KPOP_TEXT` environment variable, and URL actions expand `{{QUERY}}` (URL-encoded) or `{{TEXT}}` (raw).
+
+### 1. Search Arch Wiki (`url` · `open`)
+```json
+{
+  "id": "custom-arch-wiki",
+  "name": "Arch Wiki Search",
+  "shortLabel": "ArchWiki",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "search",
+  "matchRegex": "",
+  "executionKind": "url",
+  "payload": "https://wiki.archlinux.org/index.php?search={{QUERY}}",
+  "outputBehavior": "open"
+}
+```
+
+### 2. Sort & Deduplicate Multi-Line Text (`shell` · `replace`)
+Appears automatically when the selection contains multiple lines:
+```json
+{
+  "id": "custom-sort-lines",
+  "name": "Sort Unique Lines",
+  "shortLabel": "Sort",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "filter",
+  "matchRegex": "[\\s\\S]*\\n[\\s\\S]*",
+  "executionKind": "shell",
+  "payload": "printf '%s\\n' \"$KPOP_TEXT\" | sort -u",
+  "outputBehavior": "replace"
+}
+```
+
+### 3. Base64 Decode (`shell` · `copy`)
+Appears automatically when the selection looks like a Base64 string:
+```json
+{
+  "id": "custom-base64-decode",
+  "name": "Base64 Decode",
+  "shortLabel": "B64 Dec",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "code",
+  "matchRegex": "^[A-Za-z0-9+/]{8,}={0,2}$",
+  "executionKind": "shell",
+  "payload": "printf '%s' \"$KPOP_TEXT\" | base64 -d",
+  "outputBehavior": "copy"
+}
+```
+
+### 4. Strip Tracking Parameters from URLs (`shell` · `copy`)
+```json
+{
+  "id": "custom-clean-url",
+  "name": "Strip Tracking Params",
+  "shortLabel": "Clean URL",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "filter",
+  "matchRegex": "^https?:\\/\\/.*[?&](utm_|fbclid|gclid)",
+  "executionKind": "shell",
+  "payload": "python3 -c 'import sys, urllib.parse as u; p=u.urlsplit(sys.argv[1]); q=[(k,v) for k,v in u.parse_qsl(p.query) if not k.startswith((\"utm_\",\"fbclid\",\"gclid\"))]; print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))' \"$KPOP_TEXT\"",
+  "outputBehavior": "copy"
+}
+```
+
+### 5. Send Selection to Plasma KRunner (`krunner` · `open`)
+```json
+{
+  "id": "custom-krunner",
+  "name": "Send to KRunner",
+  "shortLabel": "KRunner",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "command",
+  "matchRegex": "",
+  "executionKind": "krunner",
+  "payload": "qdbus6 org.kde.krunner /App query \"$KPOP_TEXT\"",
+  "outputBehavior": "open"
+}
+```
+
+### 6. Open Highlighted File Path in Kate (`shell` · `open`)
+```json
+{
+  "id": "example-open-kate",
+  "name": "Open Path in Kate",
+  "shortLabel": "Kate",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "folder",
+  "matchRegex": "^(~\\/|\\/)([\\w.-]+\\/?)+$",
+  "executionKind": "shell",
+  "payload": "kate \"$KPOP_TEXT\" >/dev/null 2>&1 &",
+  "outputBehavior": "open"
+}
+```
+
+More ready-to-use presets and scripts are included in [`examples/extensions.examples.json`](examples/extensions.examples.json) and [`examples/scripts/`](examples/scripts/).
+
+---
 
 ## Troubleshooting
 
@@ -31,3 +245,7 @@ cmake --install build
 - Live logs: `journalctl --user -u kpop.service -f`
 - Open Settings from CLI: `qdbus6 org.kde.kpop /KPop openSettings`
 - Reset saved RemoteDesktop portal token: `rm -f ~/.config/kpop/portal-token && systemctl --user restart kpop.service`
+
+---
+
+Built with the help of AI Google Gemini.
