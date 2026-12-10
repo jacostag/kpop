@@ -1,6 +1,8 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 
 Window {
   id: settingsWin
@@ -35,6 +37,35 @@ Window {
       themeCombo.currentValue,
       backendCombo.currentValue
     )
+  }
+
+  function saveColors() {
+    configManager.saveCustomColors(
+      bgHexField.text,
+      borderHexField.text,
+      textHexField.text,
+      hoverHexField.text
+    )
+  }
+
+  SystemPalette {
+    id: sysPalette
+    colorGroup: SystemPalette.Active
+  }
+
+  property string activeColorTarget: ""
+
+  ColorDialog {
+    id: colorPicker
+    title: "Choose Popup Color"
+    onAccepted: {
+      const hex = selectedColor.toString().toUpperCase()
+      if (settingsWin.activeColorTarget === "bg") bgHexField.text = hex
+      else if (settingsWin.activeColorTarget === "border") borderHexField.text = hex
+      else if (settingsWin.activeColorTarget === "text") textHexField.text = hex
+      else if (settingsWin.activeColorTarget === "hover") hoverHexField.text = hex
+      settingsWin.saveColors()
+    }
   }
 
   function actionsForCategory(cat) {
@@ -352,7 +383,8 @@ Window {
                 model: [
                   { label: "Follow Plasma System Palette", value: "system" },
                   { label: "Breeze Dark", value: "breeze-dark" },
-                  { label: "Breeze Light", value: "breeze-light" }
+                  { label: "Breeze Light", value: "breeze-light" },
+                  { label: "Custom Colors", value: "custom" }
                 ]
                 currentIndex: Math.max(0, indexOfValue(configManager.popupTheme))
                 onActivated: settingsWin.saveWayland()
@@ -394,6 +426,231 @@ Window {
                 ]
                 currentIndex: Math.max(0, indexOfValue(configManager.pasteBackend))
                 onActivated: settingsWin.saveWayland()
+              }
+            }
+          }
+
+          GroupBox {
+            title: "Custom Popup Colors"
+            Layout.fillWidth: true
+            visible: themeCombo.currentValue === "custom"
+
+            ColumnLayout {
+              anchors.fill: parent
+              spacing: 10
+
+              GridLayout {
+                Layout.fillWidth: true
+                columns: 3
+                columnSpacing: 10
+                rowSpacing: 8
+
+                Label { text: "Background:" }
+                Button {
+                  implicitWidth: 34
+                  implicitHeight: 26
+                  background: Rectangle {
+                    radius: 5
+                    color: configManager.customBgColor
+                    border.width: 1
+                    border.color: sysPalette.mid
+                  }
+                  onClicked: {
+                    settingsWin.activeColorTarget = "bg"
+                    colorPicker.selectedColor = configManager.customBgColor
+                    colorPicker.open()
+                  }
+                }
+                TextField {
+                  id: bgHexField
+                  Layout.fillWidth: true
+                  text: configManager.customBgColor
+                  placeholderText: "#1B1E20"
+                  onEditingFinished: settingsWin.saveColors()
+                }
+
+                Label { text: "Border:" }
+                Button {
+                  implicitWidth: 34
+                  implicitHeight: 26
+                  background: Rectangle {
+                    radius: 5
+                    color: configManager.customBorderColor
+                    border.width: 1
+                    border.color: sysPalette.mid
+                  }
+                  onClicked: {
+                    settingsWin.activeColorTarget = "border"
+                    colorPicker.selectedColor = configManager.customBorderColor
+                    colorPicker.open()
+                  }
+                }
+                TextField {
+                  id: borderHexField
+                  Layout.fillWidth: true
+                  text: configManager.customBorderColor
+                  placeholderText: "#31363B"
+                  onEditingFinished: settingsWin.saveColors()
+                }
+
+                Label { text: "Text & Icons:" }
+                Button {
+                  implicitWidth: 34
+                  implicitHeight: 26
+                  background: Rectangle {
+                    radius: 5
+                    color: configManager.customTextColor
+                    border.width: 1
+                    border.color: sysPalette.mid
+                  }
+                  onClicked: {
+                    settingsWin.activeColorTarget = "text"
+                    colorPicker.selectedColor = configManager.customTextColor
+                    colorPicker.open()
+                  }
+                }
+                TextField {
+                  id: textHexField
+                  Layout.fillWidth: true
+                  text: configManager.customTextColor
+                  placeholderText: "#EFF0F1"
+                  onEditingFinished: settingsWin.saveColors()
+                }
+
+                Label { text: "Hover Accent:" }
+                Button {
+                  implicitWidth: 34
+                  implicitHeight: 26
+                  background: Rectangle {
+                    radius: 5
+                    color: configManager.customHoverColor
+                    border.width: 1
+                    border.color: sysPalette.mid
+                  }
+                  onClicked: {
+                    settingsWin.activeColorTarget = "hover"
+                    colorPicker.selectedColor = configManager.customHoverColor
+                    colorPicker.open()
+                  }
+                }
+                TextField {
+                  id: hoverHexField
+                  Layout.fillWidth: true
+                  text: configManager.customHoverColor
+                  placeholderText: "#1D99F3"
+                  onEditingFinished: settingsWin.saveColors()
+                }
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                  text: "Reset to Breeze"
+                  onClicked: configManager.resetCustomColors()
+                }
+              }
+            }
+          }
+
+          GroupBox {
+            id: previewBox
+            title: "Live Preview"
+            Layout.fillWidth: true
+
+            property color previewBg: configManager.popupTheme === "custom"
+              ? configManager.customBgColor
+              : configManager.popupTheme === "breeze-light"
+              ? "#FCFCFC"
+              : configManager.popupTheme === "breeze-dark"
+              ? "#1B1E20"
+              : sysPalette.window
+            property color previewBorder: configManager.popupTheme === "custom"
+              ? configManager.customBorderColor
+              : configManager.popupTheme === "breeze-light"
+              ? "#D5DAE0"
+              : configManager.popupTheme === "breeze-dark"
+              ? "#31363B"
+              : sysPalette.mid
+            property color previewText: configManager.popupTheme === "custom"
+              ? configManager.customTextColor
+              : configManager.popupTheme === "breeze-light"
+              ? "#232629"
+              : configManager.popupTheme === "breeze-dark"
+              ? "#EFF0F1"
+              : sysPalette.windowText
+            property color previewHover: configManager.popupTheme === "custom"
+              ? configManager.customHoverColor
+              : "#1D99F3"
+
+            Item {
+              anchors.fill: parent
+              implicitHeight: 56
+
+              Rectangle {
+                anchors.centerIn: parent
+                radius: 10
+                color: previewBox.previewBg
+                border.width: 1
+                border.color: previewBox.previewBorder
+                implicitWidth: previewRow.implicitWidth + 12
+                implicitHeight: previewRow.implicitHeight + 10
+
+                RowLayout {
+                  id: previewRow
+                  anchors.centerIn: parent
+                  spacing: 2
+
+                  Repeater {
+                    model: [
+                      { icon: "edit-cut", label: "", iconOnly: true },
+                      { icon: "edit-copy", label: "", iconOnly: true },
+                      { icon: "edit-paste", label: "", iconOnly: true },
+                      { icon: "", label: "Search", iconOnly: false },
+                      { icon: "", label: "UPPER", iconOnly: false }
+                    ]
+
+                    delegate: Button {
+                      id: prevBtn
+                      required property var modelData
+                      flat: true
+                      padding: 6
+                      leftPadding: modelData.iconOnly ? 8 : 10
+                      rightPadding: modelData.iconOnly ? 8 : 10
+
+                      contentItem: Item {
+                        implicitWidth: prevBtn.modelData.iconOnly ? prevIcon.implicitWidth : prevTxt.implicitWidth
+                        implicitHeight: Math.max(prevIcon.implicitHeight, prevTxt.implicitHeight)
+
+                        Kirigami.Icon {
+                          id: prevIcon
+                          anchors.centerIn: parent
+                          visible: prevBtn.modelData.iconOnly
+                          source: prevBtn.modelData.icon
+                          isMask: true
+                          color: prevBtn.hovered ? "#FFFFFF" : previewBox.previewText
+                          implicitWidth: 16
+                          implicitHeight: 16
+                        }
+
+                        Text {
+                          id: prevTxt
+                          anchors.centerIn: parent
+                          visible: !prevBtn.modelData.iconOnly
+                          text: prevBtn.modelData.label
+                          font.pixelSize: 12
+                          font.weight: Font.Medium
+                          color: prevBtn.hovered ? "#FFFFFF" : previewBox.previewText
+                        }
+                      }
+
+                      background: Rectangle {
+                        radius: 7
+                        color: prevBtn.hovered ? previewBox.previewHover : "transparent"
+                      }
+                    }
+                  }
+                }
               }
             }
           }

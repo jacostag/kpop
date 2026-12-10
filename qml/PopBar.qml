@@ -10,21 +10,30 @@ Window {
   flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.ToolTip
 
   property string themeMode: configManager.popupTheme
-  property color bgColor: themeMode === "breeze-light"
+  property color bgColor: themeMode === "custom"
+    ? configManager.customBgColor
+    : themeMode === "breeze-light"
     ? "#FCFCFC"
     : themeMode === "breeze-dark"
     ? "#1B1E20"
     : palette.window
-  property color borderColor: themeMode === "breeze-light"
+  property color borderColor: themeMode === "custom"
+    ? configManager.customBorderColor
+    : themeMode === "breeze-light"
     ? "#D5DAE0"
     : themeMode === "breeze-dark"
     ? "#31363B"
     : palette.mid
-  property color textColor: themeMode === "breeze-light"
+  property color textColor: themeMode === "custom"
+    ? configManager.customTextColor
+    : themeMode === "breeze-light"
     ? "#232629"
     : themeMode === "breeze-dark"
     ? "#EFF0F1"
     : palette.windowText
+  property color hoverColor: themeMode === "custom"
+    ? configManager.customHoverColor
+    : "#1D99F3"
 
   property var activeActions: selectionMonitor.visible
     ? actionRunner.matchingActions(selectionMonitor.currentText)
@@ -115,7 +124,7 @@ Window {
 
           background: Rectangle {
             radius: 7
-            color: actionBtn.hovered ? "#1D99F3" : "transparent"
+            color: actionBtn.hovered ? root.hoverColor : "transparent"
           }
 
           onClicked: {
