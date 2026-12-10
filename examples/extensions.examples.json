@@ -15,7 +15,8 @@
       "minChars": 2,
       "maxChars": 4000,
       "shortcutFallback": "Meta+Shift+Space",
-      "dismissTimeoutMs": 5000
+      "dismissTimeoutMs": 5000,
+      "klipperFallback": true
     },
     "wayland": {
       "layerLevel": "overlay",

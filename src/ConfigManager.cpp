@@ -86,6 +86,7 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     next.minChars = qBound(1, trigger.value(QStringLiteral("minChars")).toInt(next.minChars), 1000);
     next.maxChars = qBound(next.minChars, trigger.value(QStringLiteral("maxChars")).toInt(next.maxChars), 100000);
     next.dismissTimeoutMs = qBound(500, trigger.value(QStringLiteral("dismissTimeoutMs")).toInt(next.dismissTimeoutMs), 60000);
+    next.klipperFallback = trigger.value(QStringLiteral("klipperFallback")).toBool(next.klipperFallback);
     const QString shortcut = trigger.value(QStringLiteral("shortcutFallback")).toString().trimmed();
     if (!shortcut.isEmpty()) {
       next.shortcutFallback = shortcut;

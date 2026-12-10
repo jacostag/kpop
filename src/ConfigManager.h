@@ -27,6 +27,7 @@ struct KPopSettings {
   int maxChars = 4000;
   QString shortcutFallback = QStringLiteral("Meta+Shift+Space");
   int dismissTimeoutMs = 6500;
+  bool klipperFallback = true;
   QString layerLevel = QStringLiteral("overlay");
   int cursorOffsetY = 16;
   QString popupTheme = QStringLiteral("system");
