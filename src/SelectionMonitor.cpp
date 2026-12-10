@@ -3,11 +3,39 @@
 #include "ConfigManager.h"
 
 #include <KSystemClipboard>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusReply>
 #include <QMimeData>
+
+namespace {
+QString defaultKlipperReader()
+{
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    return QString();
+  }
+
+  QDBusInterface klipper(
+    QStringLiteral("org.kde.klipper"),
+    QStringLiteral("/klipper"),
+    QStringLiteral("org.kde.klipper.klipper"),
+    bus
+  );
+  if (!klipper.isValid()) {
+    return QString();
+  }
+  klipper.setTimeout(300);
+
+  const QDBusReply<QString> reply = klipper.call(QStringLiteral("getClipboardContents"));
+  return reply.isValid() ? reply.value() : QString();
+}
+}
 
 SelectionMonitor::SelectionMonitor(ConfigManager *configManager, QObject *parent)
   : QObject(parent)
   , m_config(configManager)
+  , m_klipperReader(defaultKlipperReader)
 {
   m_debounceTimer.setSingleShot(true);
   connect(&m_debounceTimer, &QTimer::timeout, this, &SelectionMonitor::evaluateSelection);
@@ -19,6 +47,7 @@ SelectionMonitor::SelectionMonitor(ConfigManager *configManager, QObject *parent
     connect(m_config, &ConfigManager::configReloaded, this, &SelectionMonitor::applyConfig);
   }
   applyConfig();
+  seedObservedClipboard();
 
   // KSystemClipboard uses Wayland ext-data-control-v1 on KDE Plasma 6
   if (auto *clipboard = KSystemClipboard::instance()) {
@@ -38,11 +67,99 @@ void SelectionMonitor::applyConfig()
   }
   const KPopSettings &s = m_config->settings();
   m_autoPopupEnabled = s.autoPopupEnabled;
+  m_klipperFallbackEnabled = s.klipperFallback;
   m_minChars = s.minChars;
   m_maxChars = s.maxChars;
   m_excludedClasses = s.excludedWindowClasses;
   m_debounceTimer.setInterval(s.debounceMs);
   m_autoDismissTimer.setInterval(s.dismissTimeoutMs);
+}
+
+QString SelectionMonitor::makeClipboardKey(const QString &text)
+{
+  return text.trimmed();
+}
+
+void SelectionMonitor::setKlipperReader(std::function<QString()> reader)
+{
+  m_klipperReader = std::move(reader);
+}
+
+QString SelectionMonitor::readSystemClipboardText(QClipboard::Mode mode) const
+{
+  auto *clipboard = KSystemClipboard::instance();
+  if (!clipboard) {
+    return QString();
+  }
+  const QMimeData *mime = clipboard->mimeData(mode);
+  return (mime && mime->hasText()) ? mime->text() : QString();
+}
+
+QString SelectionMonitor::readKlipperClipboard() const
+{
+  if (!m_klipperFallbackEnabled || !m_klipperReader) {
+    return QString();
+  }
+  return m_klipperReader();
+}
+
+void SelectionMonitor::seedObservedClipboard()
+{
+  QString initial = readSystemClipboardText(QClipboard::Selection);
+  if (initial.trimmed().isEmpty()) {
+    initial = readSystemClipboardText(QClipboard::Clipboard);
+  }
+  if (initial.trimmed().isEmpty()) {
+    initial = readKlipperClipboard();
+  }
+  if (!initial.trimmed().isEmpty()) {
+    m_lastObservedClipboardKey = makeClipboardKey(initial);
+  }
+}
+
+void SelectionMonitor::recordObservedClipboard(const QString &text)
+{
+  const QString key = makeClipboardKey(text);
+  if (!key.isEmpty()) {
+    m_lastObservedClipboardKey = key;
+  }
+}
+
+QString SelectionMonitor::resolveSelectionCandidate(
+  const QString &primaryText,
+  const QString &clipboardText,
+  bool allowDuplicate
+) const
+{
+  const QString primaryKey = makeClipboardKey(primaryText);
+
+  if (allowDuplicate) {
+    if (!primaryKey.isEmpty()) {
+      return primaryText;
+    }
+    if (!clipboardText.trimmed().isEmpty()) {
+      return clipboardText;
+    }
+    const QString klipperText = readKlipperClipboard();
+    if (!klipperText.trimmed().isEmpty()) {
+      return klipperText;
+    }
+    return QString();
+  }
+
+  if (!primaryKey.isEmpty() && primaryKey != m_lastObservedClipboardKey) {
+    return primaryText;
+  }
+
+  // Unfocused Wayland clients can return empty or stale selection text;
+  // fall back to Klipper D-Bus when enabled.
+  const QString klipperText = readKlipperClipboard();
+  const QString klipperKey = makeClipboardKey(klipperText);
+  if (!klipperKey.isEmpty() && klipperKey != m_lastObservedClipboardKey) {
+    return klipperText;
+  }
+
+  return QString();
 }
 
 void SelectionMonitor::updatePointerContext(int x, int y, const QString &resourceClass)
@@ -72,21 +189,13 @@ void SelectionMonitor::evaluateSelection()
     return;
   }
 
-  auto *clipboard = KSystemClipboard::instance();
-  if (!clipboard) {
-    return;
-  }
-
-  const QMimeData *mime = clipboard->mimeData(QClipboard::Selection);
-  if (!mime || !mime->hasText()) {
-    return;
-  }
-
-  const QString text = mime->text();
+  const QString primaryText = readSystemClipboardText(QClipboard::Selection);
+  const QString text = resolveSelectionCandidate(primaryText, QString(), false);
   if (!acceptsSelectionText(text)) {
     return;
   }
 
+  m_lastObservedClipboardKey = makeClipboardKey(text);
   m_currentText = text;
   m_visible = true;
   Q_EMIT currentTextChanged();
@@ -97,26 +206,15 @@ void SelectionMonitor::evaluateSelection()
 
 void SelectionMonitor::triggerManually()
 {
-  auto *clipboard = KSystemClipboard::instance();
-  if (!clipboard) {
-    return;
-  }
-
-  const QMimeData *mime = clipboard->mimeData(QClipboard::Selection);
-  QString text = (mime && mime->hasText()) ? mime->text() : QString();
-
-  // Fallback to regular clipboard if primary selection is empty
-  if (text.trimmed().isEmpty()) {
-    const QMimeData *clip = clipboard->mimeData(QClipboard::Clipboard);
-    if (clip && clip->hasText()) {
-      text = clip->text();
-    }
-  }
+  const QString primaryText = readSystemClipboardText(QClipboard::Selection);
+  const QString clipboardText = readSystemClipboardText(QClipboard::Clipboard);
+  const QString text = resolveSelectionCandidate(primaryText, clipboardText, true);
 
   if (text.trimmed().isEmpty()) {
     return;
   }
 
+  m_lastObservedClipboardKey = makeClipboardKey(text);
   m_currentText = text;
   m_visible = true;
   Q_EMIT currentTextChanged();

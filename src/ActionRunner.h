@@ -24,8 +24,11 @@ public:
 
   static QString runBuiltinTransform(const QString &key, const QString &input);
 
+Q_SIGNALS:
+  void clipboardWritten(const QString &text);
+
 private:
-  void copyToClipboard(const QString &text) const;
+  void copyToClipboard(const QString &text);
   void triggerPasteShortcut() const;
   void triggerCutShortcut() const;
   void notifyUser(const QString &title, const QString &body) const;

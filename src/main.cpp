@@ -46,6 +46,12 @@ int main(int argc, char *argv[])
   EiKeyInjector keyInjector;
   SelectionMonitor monitor(&configManager);
   ActionRunner runner(&configManager, &keyInjector);
+  QObject::connect(
+    &runner,
+    &ActionRunner::clipboardWritten,
+    &monitor,
+    &SelectionMonitor::recordObservedClipboard
+  );
 
   // Register D-Bus object so the KWin 6 helper script can report cursorPos & active window class
   QDBusConnection bus = QDBusConnection::sessionBus();

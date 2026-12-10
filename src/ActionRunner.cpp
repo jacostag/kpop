@@ -193,8 +193,9 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
   return QString();
 }
 
-void ActionRunner::copyToClipboard(const QString &text) const
+void ActionRunner::copyToClipboard(const QString &text)
 {
+  Q_EMIT clipboardWritten(text);
   auto *clipboard = KSystemClipboard::instance();
   if (!clipboard) {
     return;

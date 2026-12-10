@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QClipboard>
 #include <QObject>
 #include <QPoint>
@@ -24,9 +26,18 @@ public:
   bool isExcludedWindow() const;
   bool acceptsSelectionText(const QString &text) const;
 
+  void setKlipperReader(std::function<QString()> reader);
+  QString resolveSelectionCandidate(
+    const QString &primaryText,
+    const QString &clipboardText,
+    bool allowDuplicate
+  ) const;
+  QString lastObservedClipboardKey() const { return m_lastObservedClipboardKey; }
+
 public Q_SLOTS:
   // Invoked by kwin-helper/contents/code/main.js via callDBus
   void updatePointerContext(int x, int y, const QString &resourceClass);
+  void recordObservedClipboard(const QString &text);
   void triggerManually();
   void dismiss();
 
@@ -41,14 +52,22 @@ private Q_SLOTS:
   void applyConfig();
 
 private:
+  static QString makeClipboardKey(const QString &text);
+  QString readSystemClipboardText(QClipboard::Mode mode) const;
+  QString readKlipperClipboard() const;
+  void seedObservedClipboard();
+
   ConfigManager *m_config = nullptr;
+  std::function<QString()> m_klipperReader;
   QTimer m_debounceTimer;
   QTimer m_autoDismissTimer;
   QString m_currentText;
+  QString m_lastObservedClipboardKey;
   QString m_activeWindowClass;
   QPoint m_lastCursorPos{640, 360};
   QStringList m_excludedClasses;
   bool m_autoPopupEnabled = true;
+  bool m_klipperFallbackEnabled = true;
   bool m_visible = false;
   int m_minChars = 2;
   int m_maxChars = 4000;
