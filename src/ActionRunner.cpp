@@ -1,0 +1,305 @@
+#include "ActionRunner.h"
+
+#include "ConfigManager.h"
+#include "EiKeyInjector.h"
+
+#include <QColor>
+#include <QDesktopServices>
+#include <QJsonDocument>
+#include <QMimeData>
+#include <QProcess>
+#include <QProcessEnvironment>
+#include <QRegularExpression>
+#include <QUrl>
+
+#include <KNotification>
+#include <KSystemClipboard>
+
+ActionRunner::ActionRunner(
+  ConfigManager *configManager,
+  EiKeyInjector *keyInjector,
+  QObject *parent
+)
+  : QObject(parent)
+  , m_config(configManager)
+  , m_keyInjector(keyInjector)
+{
+  if (m_keyInjector) {
+    connect(m_keyInjector, &EiKeyInjector::fallbackRequired, this, [this](const QString &reason) {
+      const QString appName = m_config ? m_config->settings().appName : QStringLiteral("KPop");
+      notifyUser(
+        appName,
+        QStringLiteral("Result copied to clipboard — press Ctrl+V (%1)").arg(reason)
+      );
+    });
+  }
+}
+
+void ActionRunner::reloadExtensions()
+{
+  if (m_config) {
+    m_config->reload();
+  }
+}
+
+QVariantList ActionRunner::matchingActions(const QString &selectedText) const
+{
+  QVariantList result;
+  if (!m_config) {
+    return result;
+  }
+
+  const QString trimmed = selectedText.trimmed();
+
+  for (const ExtensionEntry &entry : m_config->extensions()) {
+    if (!entry.matchRegex.isEmpty()) {
+      const QRegularExpression re(entry.matchRegex);
+      if (!re.isValid() || !re.match(trimmed).hasMatch()) {
+        continue;
+      }
+    }
+    QVariantMap map;
+    map.insert(QStringLiteral("id"), entry.id);
+    map.insert(QStringLiteral("label"), entry.shortLabel);
+    map.insert(QStringLiteral("name"), entry.name);
+    map.insert(QStringLiteral("category"), entry.category);
+    map.insert(QStringLiteral("iconKey"), entry.iconKey);
+    result.append(map);
+  }
+  return result;
+}
+
+QString ActionRunner::executeAction(const QString &actionId, const QString &selectedText)
+{
+  if (!m_config) {
+    return QString();
+  }
+
+  for (const ExtensionEntry &entry : m_config->extensions()) {
+    if (entry.id != actionId) {
+      continue;
+    }
+
+    const QString trimmed = selectedText.trimmed();
+
+    if (entry.executionKind == QStringLiteral("clipboard_copy")) {
+      copyToClipboard(selectedText);
+      return QStringLiteral("Copied");
+    }
+
+    if (entry.executionKind == QStringLiteral("clipboard_cut")) {
+      copyToClipboard(selectedText);
+      triggerCutShortcut();
+      return QStringLiteral("Cut");
+    }
+
+    if (entry.executionKind == QStringLiteral("clipboard_paste")) {
+      triggerPasteShortcut();
+      return QStringLiteral("Pasted");
+    }
+
+    if (entry.executionKind == QStringLiteral("url")) {
+      QString target = entry.payload;
+      if (target == QStringLiteral("{{SEARCH_ENGINE}}")) {
+        target = m_config->settings().searchEngineUrl;
+      }
+      target.replace(
+        QStringLiteral("{{QUERY}}"),
+        QString::fromUtf8(QUrl::toPercentEncoding(trimmed))
+      );
+      target.replace(QStringLiteral("{{TEXT}}"), trimmed);
+      QDesktopServices::openUrl(QUrl(target));
+      return QStringLiteral("Opened");
+    }
+
+    if (entry.executionKind == QStringLiteral("detector_path")) {
+      QString expanded = trimmed;
+      if (expanded.startsWith(QStringLiteral("~/"))) {
+        expanded = QProcessEnvironment::systemEnvironment().value(QStringLiteral("HOME"))
+          + expanded.mid(1);
+      }
+      QProcess::startDetached(QStringLiteral("dolphin"), {QStringLiteral("--select"), expanded});
+      return QStringLiteral("Opened in Dolphin");
+    }
+
+    if (entry.executionKind == QStringLiteral("detector_color")) {
+      const QColor c(trimmed);
+      const QString hex = trimmed.toUpper();
+      copyToClipboard(hex);
+      const QString details = c.isValid()
+        ? QStringLiteral("%1 · rgb(%2, %3, %4) copied to clipboard")
+            .arg(hex)
+            .arg(c.red())
+            .arg(c.green())
+            .arg(c.blue())
+        : QStringLiteral("Copied %1 to clipboard").arg(hex);
+      notifyUser(QStringLiteral("Hex Color Inspected"), details);
+      return hex;
+    }
+
+    if (entry.executionKind == QStringLiteral("word_count")) {
+      const int words = trimmed.split(
+        QRegularExpression(QStringLiteral("\\s+")),
+        Qt::SkipEmptyParts
+      ).size();
+      const int lines = selectedText.isEmpty() ? 0 : selectedText.count(QLatin1Char('\n')) + 1;
+      const qsizetype bytes = selectedText.toUtf8().size();
+      const QString summary = QStringLiteral("%1 words · %2 chars · %3 lines · %4 B")
+        .arg(words)
+        .arg(selectedText.size())
+        .arg(lines)
+        .arg(bytes);
+      notifyUser(QStringLiteral("Selection Metrics"), summary);
+      return summary;
+    }
+
+    if (entry.executionKind == QStringLiteral("transform")) {
+      const QString out = runBuiltinTransform(entry.payload, selectedText);
+      copyToClipboard(out);
+      if (entry.outputBehavior == QStringLiteral("replace")) {
+        triggerPasteShortcut();
+      }
+      return out;
+    }
+
+    if (entry.executionKind == QStringLiteral("shell")
+        || entry.executionKind == QStringLiteral("krunner")
+        || entry.executionKind == QStringLiteral("klipper")) {
+      QProcess proc;
+      QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+      env.insert(QStringLiteral("KPOP_TEXT"), selectedText);
+      proc.setProcessEnvironment(env);
+
+      QString cmd = entry.payload;
+      cmd.replace(QStringLiteral("{{TEXT}}"), trimmed);
+      proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
+      proc.waitForFinished(4000);
+      const QString stdoutText = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+
+      if (!stdoutText.isEmpty()
+          && (entry.outputBehavior == QStringLiteral("copy")
+              || entry.outputBehavior == QStringLiteral("replace"))) {
+        copyToClipboard(stdoutText);
+        if (entry.outputBehavior == QStringLiteral("replace")) {
+          triggerPasteShortcut();
+        }
+      } else if (!stdoutText.isEmpty() && entry.outputBehavior == QStringLiteral("notify")) {
+        notifyUser(entry.name, stdoutText);
+      }
+      return stdoutText.isEmpty() ? QStringLiteral("Done") : stdoutText;
+    }
+  }
+
+  return QString();
+}
+
+void ActionRunner::copyToClipboard(const QString &text) const
+{
+  auto *clipboard = KSystemClipboard::instance();
+  if (!clipboard) {
+    return;
+  }
+  auto *mime = new QMimeData();
+  mime->setText(text);
+  clipboard->setMimeData(mime, QClipboard::Clipboard);
+}
+
+void ActionRunner::triggerPasteShortcut() const
+{
+  const QString backend = m_config ? m_config->settings().pasteBackend : QStringLiteral("libei");
+  const QString appName = m_config ? m_config->settings().appName : QStringLiteral("KPop");
+
+  if (backend == QStringLiteral("libei") && m_keyInjector) {
+    m_keyInjector->sendPaste();
+    return;
+  }
+
+  if (backend == QStringLiteral("ydotool")) {
+    QProcess::startDetached(
+      QStringLiteral("ydotool"),
+      {QStringLiteral("key"), QStringLiteral("29:1"), QStringLiteral("47:1"),
+       QStringLiteral("47:0"), QStringLiteral("29:0")}
+    );
+    return;
+  }
+
+  notifyUser(appName, QStringLiteral("Result copied to clipboard — press Ctrl+V to paste."));
+}
+
+void ActionRunner::triggerCutShortcut() const
+{
+  const QString backend = m_config ? m_config->settings().pasteBackend : QStringLiteral("libei");
+  const QString appName = m_config ? m_config->settings().appName : QStringLiteral("KPop");
+
+  if (backend == QStringLiteral("libei") && m_keyInjector) {
+    m_keyInjector->sendCut();
+    return;
+  }
+
+  if (backend == QStringLiteral("ydotool")) {
+    QProcess::startDetached(
+      QStringLiteral("ydotool"),
+      {QStringLiteral("key"), QStringLiteral("29:1"), QStringLiteral("45:1"),
+       QStringLiteral("45:0"), QStringLiteral("29:0")}
+    );
+    return;
+  }
+
+  notifyUser(appName, QStringLiteral("Copied to clipboard — press Ctrl+X to cut."));
+}
+
+void ActionRunner::notifyUser(const QString &title, const QString &body) const
+{
+  auto *note = new KNotification(QStringLiteral("actionResult"));
+  note->setTitle(title);
+  note->setText(body);
+  note->sendEvent();
+}
+
+QString ActionRunner::runBuiltinTransform(const QString &key, const QString &input)
+{
+  if (key == QStringLiteral("uppercase")) {
+    return input.toUpper();
+  }
+  if (key == QStringLiteral("lowercase")) {
+    return input.toLower();
+  }
+  if (key == QStringLiteral("titlecase")) {
+    QStringList words = input.split(QRegularExpression(QStringLiteral("\\s+")), Qt::SkipEmptyParts);
+    for (QString &w : words) {
+      if (!w.isEmpty()) {
+        w[0] = w[0].toUpper();
+      }
+    }
+    return words.join(QLatin1Char(' '));
+  }
+  if (key == QStringLiteral("camelcase")) {
+    const QStringList parts = input.split(
+      QRegularExpression(QStringLiteral("[\\s_-]+")),
+      Qt::SkipEmptyParts
+    );
+    QString out;
+    for (qsizetype i = 0; i < parts.size(); ++i) {
+      QString p = parts.at(i).toLower();
+      if (i > 0 && !p.isEmpty()) {
+        p[0] = p[0].toUpper();
+      }
+      out.append(p);
+    }
+    return out;
+  }
+  if (key == QStringLiteral("markdown_code")) {
+    return input.contains(QLatin1Char('\n'))
+      ? QStringLiteral("```\n%1\n```").arg(input)
+      : QStringLiteral("`%1`").arg(input);
+  }
+  if (key == QStringLiteral("markdown_link")) {
+    const QString trimmed = input.trimmed();
+    return QStringLiteral("[%1](%1)").arg(trimmed);
+  }
+  if (key == QStringLiteral("json_pretty")) {
+    const QJsonDocument doc = QJsonDocument::fromJson(input.toUtf8());
+    return doc.isNull() ? input : QString::fromUtf8(doc.toJson(QJsonDocument::Indented)).trimmed();
+  }
+  return input;
+}
