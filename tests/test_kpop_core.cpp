@@ -316,6 +316,36 @@ private Q_SLOTS:
     monitor.setHovered(false);
     QVERIFY(!monitor.isDismissTimerActive());
   }
+
+  void persistsAndResetsCustomPopupColors()
+  {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cfgPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QVERIFY(QFile::copy(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json"), cfgPath));
+
+    ConfigManager cfg;
+    cfg.setWritableConfigPath(cfgPath);
+    QVERIFY(cfg.loadFromFile(cfgPath));
+
+    QVERIFY(cfg.saveWaylandSettings(QStringLiteral("overlay"), 16, QStringLiteral("custom"), QStringLiteral("libei")));
+    QVERIFY(!cfg.saveCustomColors(QStringLiteral("not-a-color"), QStringLiteral("#222222"), QStringLiteral("#ffffff"), QStringLiteral("#ff00aa")));
+    QVERIFY(cfg.saveCustomColors(QStringLiteral("#101418"), QStringLiteral("#2a313a"), QStringLiteral("#f5f7fa"), QStringLiteral("#e91e63")));
+
+    ConfigManager reloaded;
+    QVERIFY(reloaded.loadFromFile(cfgPath));
+    QCOMPARE(reloaded.popupTheme(), QStringLiteral("custom"));
+    QCOMPARE(reloaded.customBgColor(), QStringLiteral("#101418"));
+    QCOMPARE(reloaded.customBorderColor(), QStringLiteral("#2A313A"));
+    QCOMPARE(reloaded.customTextColor(), QStringLiteral("#F5F7FA"));
+    QCOMPARE(reloaded.customHoverColor(), QStringLiteral("#E91E63"));
+
+    QVERIFY(cfg.resetCustomColors());
+    QCOMPARE(cfg.customBgColor(), QStringLiteral("#1B1E20"));
+    QCOMPARE(cfg.customBorderColor(), QStringLiteral("#31363B"));
+    QCOMPARE(cfg.customTextColor(), QStringLiteral("#EFF0F1"));
+    QCOMPARE(cfg.customHoverColor(), QStringLiteral("#1D99F3"));
+  }
 };
 
 QTEST_MAIN(TestKPopCore)
