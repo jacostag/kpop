@@ -5,6 +5,8 @@
   "trigger": {
     "autoPopupEnabled": true,
     "triggerMode": "selection",
+    "shakeToTrigger": false,
+    "shakeSensitivity": "medium",
     "debounceMs": 140,
     "minChars": 2,
     "maxChars": 4000,

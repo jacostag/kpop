@@ -27,6 +27,8 @@ struct KPopSettings {
   QString appName = QStringLiteral("KPop");
   bool autoPopupEnabled = true;
   QString triggerMode = QStringLiteral("selection");
+  bool shakeToTrigger = false;
+  QString shakeSensitivity = QStringLiteral("medium");
   int debounceMs = 140;
   int minChars = 2;
   int maxChars = 4000;
@@ -56,6 +58,8 @@ class ConfigManager : public QObject
   Q_OBJECT
   Q_PROPERTY(bool autoPopupEnabled READ autoPopupEnabled NOTIFY configReloaded)
   Q_PROPERTY(QString triggerMode READ triggerMode NOTIFY configReloaded)
+  Q_PROPERTY(bool shakeToTrigger READ shakeToTrigger NOTIFY configReloaded)
+  Q_PROPERTY(QString shakeSensitivity READ shakeSensitivity NOTIFY configReloaded)
   Q_PROPERTY(int debounceMs READ debounceMs NOTIFY configReloaded)
   Q_PROPERTY(int minChars READ minChars NOTIFY configReloaded)
   Q_PROPERTY(int maxChars READ maxChars NOTIFY configReloaded)
@@ -88,6 +92,8 @@ public:
 
   bool autoPopupEnabled() const { return m_settings.autoPopupEnabled; }
   QString triggerMode() const { return m_settings.triggerMode; }
+  bool shakeToTrigger() const { return m_settings.shakeToTrigger; }
+  QString shakeSensitivity() const { return m_settings.shakeSensitivity; }
   int debounceMs() const { return m_settings.debounceMs; }
   int minChars() const { return m_settings.minChars; }
   int maxChars() const { return m_settings.maxChars; }
@@ -129,6 +135,7 @@ public:
     const QString &triggerMode = QString()
   );
   Q_INVOKABLE bool saveShortcutSettings(bool enabled, const QString &sequence);
+  Q_INVOKABLE bool saveShakeSettings(bool shakeToTrigger, const QString &sensitivity);
   Q_INVOKABLE bool saveWaylandSettings(
     const QString &layerLevel,
     int cursorOffsetY,

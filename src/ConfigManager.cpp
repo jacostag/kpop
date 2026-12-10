@@ -34,7 +34,15 @@ bool isValidTriggerMode(const QString &mode)
   return mode == QStringLiteral("selection")
     || mode == QStringLiteral("copy")
     || mode == QStringLiteral("both")
+    || mode == QStringLiteral("shake")
     || mode == QStringLiteral("manual");
+}
+
+bool isValidShakeSensitivity(const QString &sens)
+{
+  return sens == QStringLiteral("low")
+    || sens == QStringLiteral("medium")
+    || sens == QStringLiteral("high");
 }
 }
 
@@ -196,6 +204,11 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     const QString mode = trigger.value(QStringLiteral("triggerMode")).toString().trimmed();
     if (isValidTriggerMode(mode)) {
       next.triggerMode = mode;
+    }
+    next.shakeToTrigger = trigger.value(QStringLiteral("shakeToTrigger")).toBool(next.shakeToTrigger);
+    const QString sens = trigger.value(QStringLiteral("shakeSensitivity")).toString().trimmed();
+    if (isValidShakeSensitivity(sens)) {
+      next.shakeSensitivity = sens;
     }
     next.debounceMs = qBound(0, trigger.value(QStringLiteral("debounceMs")).toInt(next.debounceMs), 5000);
     next.minChars = qBound(1, trigger.value(QStringLiteral("minChars")).toInt(next.minChars), 1000);
@@ -449,6 +462,8 @@ bool ConfigManager::save()
   QJsonObject trigger;
   trigger.insert(QStringLiteral("autoPopupEnabled"), m_settings.autoPopupEnabled);
   trigger.insert(QStringLiteral("triggerMode"), m_settings.triggerMode);
+  trigger.insert(QStringLiteral("shakeToTrigger"), m_settings.shakeToTrigger);
+  trigger.insert(QStringLiteral("shakeSensitivity"), m_settings.shakeSensitivity);
   trigger.insert(QStringLiteral("debounceMs"), m_settings.debounceMs);
   trigger.insert(QStringLiteral("minChars"), m_settings.minChars);
   trigger.insert(QStringLiteral("maxChars"), m_settings.maxChars);
@@ -566,6 +581,16 @@ bool ConfigManager::saveShortcutSettings(bool enabled, const QString &sequence)
   const QString trimmed = sequence.trimmed();
   if (!trimmed.isEmpty()) {
     m_settings.shortcutFallback = trimmed;
+  }
+  return save();
+}
+
+bool ConfigManager::saveShakeSettings(bool shakeToTrigger, const QString &sensitivity)
+{
+  m_settings.shakeToTrigger = shakeToTrigger;
+  const QString trimmed = sensitivity.trimmed();
+  if (isValidShakeSensitivity(trimmed)) {
+    m_settings.shakeSensitivity = trimmed;
   }
   return save();
 }
