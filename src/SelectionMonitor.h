@@ -3,6 +3,7 @@
 #include <functional>
 
 #include <QClipboard>
+#include <QList>
 #include <QObject>
 #include <QPoint>
 #include <QString>
@@ -29,6 +30,8 @@ public:
   bool isWindowAllowed() const;
   bool acceptsSelectionText(const QString &text) const;
   bool acceptsTriggerMode(QClipboard::Mode mode) const;
+  bool isShakeEnabled() const;
+  bool feedPointerSample(int x, int y, qint64 nowMs);
 
   void setKlipperReader(std::function<QString()> reader);
   QString resolveSelectionCandidate(
@@ -78,11 +81,23 @@ private:
   QStringList m_allowedClasses;
   QStringList m_excludedClasses;
   QString m_triggerMode = QStringLiteral("selection");
+  QString m_shakeSensitivity = QStringLiteral("medium");
   QClipboard::Mode m_pendingMode = QClipboard::Selection;
   bool m_autoPopupEnabled = true;
+  bool m_shakeToTrigger = false;
   bool m_klipperFallbackEnabled = true;
   bool m_hovered = false;
   bool m_visible = false;
+  bool m_hasLastSample = false;
+  int m_lastSampleX = 0;
+  int m_lastSampleY = 0;
+  qint64 m_lastSampleMs = 0;
+  qint64 m_lastShakeTriggerMs = 0;
+  int m_lastDirX = 0;
+  int m_lastDirY = 0;
+  int m_accumX = 0;
+  int m_accumY = 0;
+  QList<qint64> m_reversalTimestamps;
   int m_dismissTimeoutMs = 6500;
   int m_minChars = 2;
   int m_maxChars = 4000;

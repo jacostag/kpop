@@ -439,10 +439,40 @@ ApplicationWindow {
                     { label: "Text Highlight (Primary Selection)", value: "selection" },
                     { label: "Copy Only (Ctrl+C)", value: "copy" },
                     { label: "Both (Highlight + Copy)", value: "both" },
+                    { label: "Mouse Shake", value: "shake" },
                     { label: "Shortcut Only (Manual)", value: "manual" }
                   ]
                   currentIndex: Math.max(0, indexOfValue(configManager.triggerMode))
                   onActivated: settingsWin.saveGeneral()
+                }
+              }
+
+              Switch {
+                id: shakeToggle
+                visible: triggerModeCombo.currentValue !== "shake"
+                text: "Also trigger by shaking the mouse"
+                checked: configManager.shakeToTrigger
+                onToggled: configManager.saveShakeSettings(checked, shakeSensCombo.currentValue)
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                visible: triggerModeCombo.currentValue === "shake" || shakeToggle.checked
+
+                Label { text: "Shake sensitivity:" }
+                ComboBox {
+                  id: shakeSensCombo
+                  Layout.fillWidth: true
+                  textRole: "label"
+                  valueRole: "value"
+                  model: [
+                    { label: "Low (wider, vigorous shake)", value: "low" },
+                    { label: "Medium (balanced)", value: "medium" },
+                    { label: "High (quick, light shake)", value: "high" }
+                  ]
+                  currentIndex: Math.max(0, indexOfValue(configManager.shakeSensitivity))
+                  onActivated: configManager.saveShakeSettings(shakeToggle.checked, currentValue)
                 }
               }
 
