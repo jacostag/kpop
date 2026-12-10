@@ -104,4 +104,12 @@ install(DIRECTORY examples DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/kwin-kpop-cursor-bridge)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kpop.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 
+include(CTest)
+if(BUILD_TESTING)
+  add_test(NAME kpop_smoke_test COMMAND $<TARGET_FILE:kpop> --smoke-test)
+  set_tests_properties(kpop_smoke_test PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;KPOP_TEST_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/config/extensions.json"
+  )
+endif()
+
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

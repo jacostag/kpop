@@ -1,0 +1,32 @@
+name: CI Smoke Tests
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install build & test dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules pkgconf \
+            qt6-base qt6-declarative layer-shell-qt \
+            kguiaddons kglobalaccel knotifications kconfig kcoreaddons \
+            kstatusnotifieritem kirigami qqc2-desktop-style libei wl-clipboard
+
+      - name: Build and run CTest smoke test
+        run: |
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -V

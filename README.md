@@ -2,6 +2,13 @@
 
 Native **C++20 / Qt 6 / KF6 / LayerShellQt** floating selection toolbar for **KDE Plasma 6 on Wayland**, with persistent `libei` + `xdg-desktop-portal` RemoteDesktop key injection, a native Breeze Settings window, system tray icon, mouse-shake trigger, and live-reloaded JSON configuration.
 
+## Demo
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/demo_dark.gif">
+  <img alt="KPop 10-second Demo" src="docs/screenshots/demo.gif">
+</picture>
+
 ## Screenshots
 
 ### Floating Popup Bar

@@ -2,11 +2,14 @@
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDebug>
+#include <QFile>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QTemporaryDir>
 #include <QWindow>
 
 #include <KGlobalAccel>
@@ -39,6 +42,155 @@ static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings 
   layerWin->setExclusiveZone(-1);
 }
 
+static int runSmokeTest(QApplication &app)
+{
+  auto fail = [](const char *msg) {
+    qCritical("kpop smoke-test FAILED: %s", msg);
+    return 1;
+  };
+
+  QTemporaryDir tmpDir;
+  if (!tmpDir.isValid()) {
+    return fail("Could not create temporary config directory");
+  }
+  qputenv("XDG_CONFIG_HOME", tmpDir.path().toUtf8());
+
+  ConfigManager configManager;
+  const QString testCfg = qEnvironmentVariable("KPOP_TEST_CONFIG");
+  if (!testCfg.isEmpty() && QFile::exists(testCfg)) {
+    if (!configManager.loadFromFile(testCfg)) {
+      return fail("ConfigManager::loadFromFile failed");
+    }
+  }
+  if (configManager.extensions().isEmpty()) {
+    return fail("No extensions loaded");
+  }
+
+  // Test custom action CRUD
+  if (!configManager.addCustomAction(
+        QStringLiteral("Smoke Test Action"),
+        QStringLiteral("Smoke"),
+        QStringLiteral("shell"),
+        QStringLiteral("echo ok"),
+        QString(),
+        QStringLiteral("copy"),
+        false)) {
+    return fail("addCustomAction failed");
+  }
+  if (!configManager.updateCustomAction(
+        QStringLiteral("custom-smoke-test-action"),
+        QStringLiteral("Smoke Updated"),
+        QStringLiteral("Smoke2"),
+        QStringLiteral("url"),
+        QStringLiteral("https://example.org/?q={{QUERY}}"),
+        QStringLiteral("^test$"),
+        QStringLiteral("open"),
+        true)) {
+    return fail("updateCustomAction failed");
+  }
+  if (!configManager.removeCustomAction(QStringLiteral("custom-smoke-test-action"))) {
+    return fail("removeCustomAction failed");
+  }
+
+  // Test built-in transforms
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("uppercase"), QStringLiteral("kpop")) != QStringLiteral("KPOP")) {
+    return fail("uppercase transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("lowercase"), QStringLiteral("KPOP")) != QStringLiteral("kpop")) {
+    return fail("lowercase transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("titlecase"), QStringLiteral("hello kde")) != QStringLiteral("Hello Kde")) {
+    return fail("titlecase transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("camelcase"), QStringLiteral("hello_kde-plasma")) != QStringLiteral("helloKdePlasma")) {
+    return fail("camelcase transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("markdown_code"), QStringLiteral("x")) != QStringLiteral("`x`")) {
+    return fail("markdown_code transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("json_minify"), QStringLiteral("{ \"a\": 1 }")) != QStringLiteral("{\"a\":1}")) {
+    return fail("json_minify transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("url_decode"), QStringLiteral("hello%20kde")) != QStringLiteral("hello kde")) {
+    return fail("url_decode transform mismatch");
+  }
+  if (ActionRunner::runBuiltinTransform(QStringLiteral("url_encode"), QStringLiteral("hello kde")) != QStringLiteral("hello%20kde")) {
+    return fail("url_encode transform mismatch");
+  }
+
+  // Test smart detector matching
+  EiKeyInjector keyInjector;
+  SelectionMonitor monitor(&configManager);
+  ActionRunner runner(&configManager, &keyInjector);
+
+  auto hasMatch = [&](const QString &text, const QString &id) {
+    const QVariantList list = runner.matchingActions(text);
+    for (const QVariant &v : list) {
+      if (v.toMap().value(QStringLiteral("id")).toString() == id) {
+        return true;
+      }
+    }
+    return false;
+  };
+  if (!hasMatch(QStringLiteral("https://kde.org"), QStringLiteral("detect-url"))) {
+    return fail("detect-url did not match");
+  }
+  if (!hasMatch(QStringLiteral("user@kde.org"), QStringLiteral("detect-email"))) {
+    return fail("detect-email did not match");
+  }
+  if (!hasMatch(QStringLiteral("#1D99F3"), QStringLiteral("detect-hex"))) {
+    return fail("detect-hex did not match");
+  }
+  if (!hasMatch(QStringLiteral("1765390000"), QStringLiteral("detect-timestamp"))) {
+    return fail("detect-timestamp did not match");
+  }
+  if (!hasMatch(QStringLiteral("{\"kpop\":true}"), QStringLiteral("tx-json-minify"))) {
+    return fail("tx-json-minify did not match");
+  }
+  if (!hasMatch(QStringLiteral("hello%20world"), QStringLiteral("tx-url-decode"))) {
+    return fail("tx-url-decode did not match");
+  }
+  if (runner.executeAction(QStringLiteral("tx-count"), QStringLiteral("hello kde plasma")) != QStringLiteral("3w · 16c · 1L")) {
+    return fail("word_count mismatch");
+  }
+
+  // Test TintedIconProvider
+  auto *provider = new TintedIconProvider();
+  for (const QString &icon : {QStringLiteral("markdown"), QStringLiteral("count"), QStringLiteral("dots-vertical")}) {
+    QSize outSize;
+    const QImage img = provider->requestImage(icon + QStringLiteral("/eff0f1"), &outSize, QSize(32, 32));
+    if (img.isNull() || img.width() != 32 || img.height() != 32) {
+      delete provider;
+      return fail("TintedIconProvider returned invalid image");
+    }
+  }
+
+  // Test QML module loading (PopBar + SettingsWindow)
+  QQmlApplicationEngine engine;
+  engine.addImageProvider(QStringLiteral("kpop-icon"), provider);
+  engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
+  engine.rootContext()->setContextProperty(QStringLiteral("selectionMonitor"), &monitor);
+  engine.rootContext()->setContextProperty(QStringLiteral("actionRunner"), &runner);
+
+  engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("PopBar"));
+  if (engine.rootObjects().size() != 1) {
+    return fail("Failed to load PopBar QML");
+  }
+  engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("SettingsWindow"));
+  if (engine.rootObjects().size() != 2) {
+    return fail("Failed to load SettingsWindow QML");
+  }
+
+  // Test TrayController creation & clean teardown
+  {
+    TrayController tray(&configManager, &monitor);
+    app.processEvents();
+  }
+
+  qInfo("kpop smoke-test PASSED");
+  return 0;
+}
+
 int main(int argc, char *argv[])
 {
   QApplication app(argc, argv);
@@ -50,6 +202,12 @@ int main(int argc, char *argv[])
 
   if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
     QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+  }
+
+  for (int i = 1; i < argc; ++i) {
+    if (QString::fromLocal8Bit(argv[i]) == QStringLiteral("--smoke-test")) {
+      return runSmokeTest(app);
+    }
   }
 
   // Single-instance guard: if kpop is already running, open its Settings window and exit
