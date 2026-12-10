@@ -19,6 +19,8 @@ PACKAGES=(
   kglobalaccel
   knotifications
   kcoreaddons
+  kstatusnotifieritem
+  qqc2-desktop-style
   wl-clipboard
   libei
 )

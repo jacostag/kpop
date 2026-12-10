@@ -16,6 +16,7 @@ include(FeatureSummary)
 find_package(Qt6 6.7 REQUIRED COMPONENTS
   Core
   Gui
+  Widgets
   Qml
   Quick
   QuickControls2
@@ -31,6 +32,7 @@ find_package(KF6 REQUIRED COMPONENTS
   GlobalAccel
   GuiAddons
   Notifications
+  StatusNotifierItem
 )
 
 find_package(LayerShellQt REQUIRED)
@@ -64,6 +66,8 @@ target_link_libraries(kpop_core PUBLIC
 
 qt_add_executable(kpop
   src/main.cpp
+  src/TrayController.h
+  src/TrayController.cpp
 )
 
 qt_add_qml_module(kpop
@@ -71,14 +75,17 @@ qt_add_qml_module(kpop
   VERSION 1.0
   QML_FILES
     qml/PopBar.qml
+    qml/SettingsWindow.qml
 )
 
 target_link_libraries(kpop PRIVATE
   kpop_core
+  Qt6::Widgets
   Qt6::Qml
   Qt6::Quick
   Qt6::QuickControls2
   KF6::GlobalAccel
+  KF6::StatusNotifierItem
   LayerShellQt::Interface
 )
 
