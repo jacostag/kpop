@@ -29,9 +29,9 @@ QString resolveFreedesktopIconName(const QString &iconKey)
   if (iconKey == QStringLiteral("arrow-up-a-z")) return QStringLiteral("format-text-uppercase");
   if (iconKey == QStringLiteral("arrow-down-a-z")) return QStringLiteral("format-text-lowercase");
   if (iconKey == QStringLiteral("type")) return QStringLiteral("format-text-capitalize");
-  if (iconKey == QStringLiteral("code")) return QStringLiteral("code-context");
+  if (iconKey == QStringLiteral("code")) return QStringLiteral("qrc:/qt/qml/org/kde/kpop/qml/icons/markdown.svg");
   if (iconKey == QStringLiteral("braces")) return QStringLiteral("application-json");
-  if (iconKey == QStringLiteral("hash")) return QStringLiteral("view-statistics");
+  if (iconKey == QStringLiteral("hash")) return QStringLiteral("qrc:/qt/qml/org/kde/kpop/qml/icons/count.svg");
   if (iconKey == QStringLiteral("command")) return QStringLiteral("system-run");
   if (iconKey == QStringLiteral("layers")) return QStringLiteral("klipper");
   if (iconKey == QStringLiteral("link")) return QStringLiteral("insert-link");
@@ -91,6 +91,7 @@ QVariantList ActionRunner::matchingActions(const QString &selectedText) const
     map.insert(QStringLiteral("iconKey"), entry.iconKey);
     map.insert(QStringLiteral("iconName"), resolveFreedesktopIconName(entry.iconKey));
     map.insert(QStringLiteral("iconOnly"), entry.iconOnly);
+    map.insert(QStringLiteral("executionKind"), entry.executionKind);
     result.append(map);
   }
   return result;
@@ -170,14 +171,10 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
         Qt::SkipEmptyParts
       ).size();
       const int lines = selectedText.isEmpty() ? 0 : selectedText.count(QLatin1Char('\n')) + 1;
-      const qsizetype bytes = selectedText.toUtf8().size();
-      const QString summary = QStringLiteral("%1 words · %2 chars · %3 lines · %4 B")
+      return QStringLiteral("%1w · %2c · %3L")
         .arg(words)
         .arg(selectedText.size())
-        .arg(lines)
-        .arg(bytes);
-      notifyUser(QStringLiteral("Selection Metrics"), summary);
-      return summary;
+        .arg(lines);
     }
 
     if (entry.executionKind == QStringLiteral("transform")) {
@@ -278,10 +275,12 @@ void ActionRunner::triggerCutShortcut() const
 
 void ActionRunner::notifyUser(const QString &title, const QString &body) const
 {
-  auto *note = new KNotification(QStringLiteral("actionResult"));
-  note->setTitle(title);
-  note->setText(body);
-  note->sendEvent();
+  KNotification::event(
+    KNotification::Notification,
+    title,
+    body,
+    QStringLiteral("edit-select-text")
+  );
 }
 
 QString ActionRunner::runBuiltinTransform(const QString &key, const QString &input)

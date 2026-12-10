@@ -67,10 +67,12 @@ void SelectionMonitor::applyConfig()
   }
   const KPopSettings &s = m_config->settings();
   m_autoPopupEnabled = s.autoPopupEnabled;
+  m_triggerMode = s.triggerMode;
   m_klipperFallbackEnabled = s.klipperFallback;
   m_minChars = s.minChars;
   m_maxChars = s.maxChars;
   m_dismissTimeoutMs = s.dismissTimeoutMs;
+  m_allowedClasses = s.allowedWindowClasses;
   m_excludedClasses = s.excludedWindowClasses;
   m_debounceTimer.setInterval(s.debounceMs);
   if (m_dismissTimeoutMs > 0) {
@@ -78,9 +80,11 @@ void SelectionMonitor::applyConfig()
   } else {
     m_autoDismissTimer.stop();
   }
-  if (!m_autoPopupEnabled) {
+  if (!m_autoPopupEnabled || m_triggerMode == QStringLiteral("manual")) {
     m_debounceTimer.stop();
-    dismiss();
+    if (!m_autoPopupEnabled) {
+      dismiss();
+    }
   }
 }
 
@@ -173,7 +177,7 @@ QString SelectionMonitor::resolveSelectionCandidate(
     return primaryText;
   }
 
-  // Unfocused Wayland clients can return empty or stale selection text;
+  // Unfocused Wayland clients can return empty or stale clipboard text;
   // fall back to Klipper D-Bus when enabled.
   const QString klipperText = readKlipperClipboard();
   const QString klipperKey = makeClipboardKey(klipperText);
@@ -187,14 +191,41 @@ QString SelectionMonitor::resolveSelectionCandidate(
 void SelectionMonitor::updatePointerContext(int x, int y, const QString &resourceClass)
 {
   m_lastCursorPos = QPoint(x, y);
-  m_activeWindowClass = resourceClass;
+  const QString trimmed = resourceClass.trimmed();
+  m_activeWindowClass = trimmed;
+
+  if (!trimmed.isEmpty()
+      && trimmed.compare(QStringLiteral("kpop"), Qt::CaseInsensitive) != 0
+      && trimmed.compare(QStringLiteral("org.kde.kpop"), Qt::CaseInsensitive) != 0
+      && !m_recentWindowClasses.contains(trimmed, Qt::CaseInsensitive)) {
+    m_recentWindowClasses.prepend(trimmed);
+    while (m_recentWindowClasses.size() > 25) {
+      m_recentWindowClasses.removeLast();
+    }
+    Q_EMIT recentWindowClassesChanged();
+  }
+}
+
+bool SelectionMonitor::acceptsTriggerMode(QClipboard::Mode mode) const
+{
+  if (!m_autoPopupEnabled || m_triggerMode == QStringLiteral("manual")) {
+    return false;
+  }
+  if (m_triggerMode == QStringLiteral("copy")) {
+    return mode == QClipboard::Clipboard;
+  }
+  if (m_triggerMode == QStringLiteral("both")) {
+    return mode == QClipboard::Selection || mode == QClipboard::Clipboard;
+  }
+  return mode == QClipboard::Selection;
 }
 
 void SelectionMonitor::onClipboardChanged(QClipboard::Mode mode)
 {
-  if (!m_autoPopupEnabled || mode != QClipboard::Selection) {
+  if (!acceptsTriggerMode(mode)) {
     return;
   }
+  m_pendingMode = mode;
   m_debounceTimer.start();
 }
 
@@ -206,13 +237,13 @@ bool SelectionMonitor::acceptsSelectionText(const QString &text) const
 
 void SelectionMonitor::evaluateSelection()
 {
-  if (isExcludedWindow()) {
+  if (!isWindowAllowed()) {
     dismiss();
     return;
   }
 
-  const QString primaryText = readSystemClipboardText(QClipboard::Selection);
-  const QString text = resolveSelectionCandidate(primaryText, QString(), false);
+  const QString triggeredText = readSystemClipboardText(m_pendingMode);
+  const QString text = resolveSelectionCandidate(triggeredText, QString(), false);
   if (!acceptsSelectionText(text)) {
     return;
   }
@@ -272,4 +303,13 @@ void SelectionMonitor::openSettings()
 bool SelectionMonitor::isExcludedWindow() const
 {
   return m_excludedClasses.contains(m_activeWindowClass, Qt::CaseInsensitive);
+}
+
+bool SelectionMonitor::isWindowAllowed() const
+{
+  if (!m_allowedClasses.isEmpty()
+      && !m_allowedClasses.contains(m_activeWindowClass, Qt::CaseInsensitive)) {
+    return false;
+  }
+  return !isExcludedWindow();
 }

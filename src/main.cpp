@@ -86,14 +86,18 @@ int main(int argc, char *argv[])
     QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals
   );
 
-  // Global shortcut fallback via KGlobalAccel
+  // Global shortcut via KGlobalAccel (live-updated on configReloaded)
   auto *triggerAction = new QAction(&app);
   triggerAction->setObjectName(QStringLiteral("trigger-kpop-bar"));
   triggerAction->setText(QStringLiteral("Show %1 Selection Bar").arg(configManager.settings().appName));
-  KGlobalAccel::self()->setGlobalShortcut(
-    triggerAction,
-    QKeySequence(configManager.settings().shortcutFallback)
-  );
+  auto syncGlobalShortcut = [&configManager, triggerAction]() {
+    const QList<QKeySequence> seqs = configManager.shortcutEnabled()
+      ? QList<QKeySequence>{QKeySequence(configManager.shortcutFallback())}
+      : QList<QKeySequence>{};
+    KGlobalAccel::self()->setShortcut(triggerAction, seqs, KGlobalAccel::NoAutoloading);
+  };
+  syncGlobalShortcut();
+  QObject::connect(&configManager, &ConfigManager::configReloaded, triggerAction, syncGlobalShortcut);
   QObject::connect(triggerAction, &QAction::triggered, &monitor, &SelectionMonitor::triggerManually);
 
   QQmlApplicationEngine engine;

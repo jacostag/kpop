@@ -17,14 +17,18 @@ class SelectionMonitor : public QObject
   Q_CLASSINFO("D-Bus Interface", "org.kde.kpop.Daemon")
   Q_PROPERTY(QString currentText READ currentText NOTIFY currentTextChanged)
   Q_PROPERTY(bool visible READ visible NOTIFY visibleChanged)
+  Q_PROPERTY(QStringList recentWindowClasses READ recentWindowClasses NOTIFY recentWindowClassesChanged)
 
 public:
   explicit SelectionMonitor(ConfigManager *configManager, QObject *parent = nullptr);
 
   QString currentText() const { return m_currentText; }
   bool visible() const { return m_visible; }
+  QStringList recentWindowClasses() const { return m_recentWindowClasses; }
   bool isExcludedWindow() const;
+  bool isWindowAllowed() const;
   bool acceptsSelectionText(const QString &text) const;
+  bool acceptsTriggerMode(QClipboard::Mode mode) const;
 
   void setKlipperReader(std::function<QString()> reader);
   QString resolveSelectionCandidate(
@@ -47,6 +51,7 @@ public Q_SLOTS:
 Q_SIGNALS:
   void currentTextChanged();
   void visibleChanged();
+  void recentWindowClassesChanged();
   void popupRequested(const QString &text, int cursorX, int cursorY);
   void openSettingsRequested();
 
@@ -68,8 +73,12 @@ private:
   QString m_currentText;
   QString m_lastObservedClipboardKey;
   QString m_activeWindowClass;
+  QStringList m_recentWindowClasses;
   QPoint m_lastCursorPos{640, 360};
+  QStringList m_allowedClasses;
   QStringList m_excludedClasses;
+  QString m_triggerMode = QStringLiteral("selection");
+  QClipboard::Mode m_pendingMode = QClipboard::Selection;
   bool m_autoPopupEnabled = true;
   bool m_klipperFallbackEnabled = true;
   bool m_hovered = false;
