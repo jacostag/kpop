@@ -184,7 +184,7 @@ jobs:
               fi
             done
             gh release upload "${TAG}" release-packages/* --clobber
-            gh release edit "${TAG}" --latest
+            gh release edit "${TAG}" --draft=false --prerelease=false --latest
           else
             gh release create "${TAG}" release-packages/* \
               --target "${GITHUB_SHA}" \
