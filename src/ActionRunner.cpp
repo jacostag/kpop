@@ -297,7 +297,7 @@ void ActionRunner::notifyUser(const QString &title, const QString &body) const
     KNotification::Notification,
     title,
     body,
-    QStringLiteral("edit-select-text")
+    QStringLiteral("org.kde.kpop")
   );
 }
 

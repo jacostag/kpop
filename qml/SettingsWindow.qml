@@ -362,10 +362,13 @@ ApplicationWindow {
           Layout.leftMargin: 6
           spacing: 8
 
-          Kirigami.Icon {
-            source: "edit-select-text"
-            implicitWidth: 22
-            implicitHeight: 22
+          Image {
+            source: "qrc:/qt/qml/org/kde/kpop/qml/icons/org.kde.kpop.svg"
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            sourceSize.width: 64
+            sourceSize.height: 64
+            smooth: true
           }
 
           ColumnLayout {

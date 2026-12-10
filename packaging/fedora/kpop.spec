@@ -33,6 +33,7 @@ cp -a %{staged_root}/* %{buildroot}/
 %files
 /usr/bin/kpop
 /usr/share/applications/org.kde.kpop.desktop
+/usr/share/icons/hicolor/scalable/apps/org.kde.kpop.svg
 /usr/share/kpop/
 /usr/share/kwin/scripts/kwin-kpop-cursor-bridge/
 /usr/lib/systemd/user/kpop.service

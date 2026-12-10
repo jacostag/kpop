@@ -65,6 +65,11 @@ qt_add_qml_module(kpop
     qml/icons/markdown.svg
     qml/icons/count.svg
     qml/icons/dots-vertical.svg
+    qml/icons/org.kde.kpop.svg
+    qml/icons/tray-enabled-light.svg
+    qml/icons/tray-enabled-dark.svg
+    qml/icons/tray-disabled-light.svg
+    qml/icons/tray-disabled-dark.svg
 )
 
 target_link_libraries(kpop PRIVATE
@@ -99,6 +104,7 @@ configure_file(
 
 install(TARGETS kpop ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.kde.kpop.desktop DESTINATION ${KDE_INSTALL_APPDIR})
+install(FILES qml/icons/org.kde.kpop.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
 install(FILES config/extensions.json DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY examples DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/kwin-kpop-cursor-bridge)

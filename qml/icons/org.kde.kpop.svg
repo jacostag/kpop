@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="tileGrad" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2EA9FA"/>
+      <stop offset="52%" stop-color="#1A6FD1"/>
+      <stop offset="100%" stop-color="#10428C"/>
+    </linearGradient>
+    <linearGradient id="pillGrad" x1="24" y1="32" x2="24" y2="66" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#EAF2FB"/>
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="64" y1="8" x2="64" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Base Breeze squircle tile -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#tileGrad)"/>
+  <rect x="9" y="9" width="110" height="110" rx="25" fill="none" stroke="url(#rimGrad)" stroke-width="2"/>
+
+  <!-- Soft shadow beneath floating popup bar -->
+  <rect x="24" y="38" width="80" height="30" rx="15" fill="#071B3B" fill-opacity="0.28"/>
+
+  <!-- Floating KPop selection pill bar -->
+  <rect x="24" y="33" width="80" height="30" rx="15" fill="url(#pillGrad)"/>
+  <path d="M58 62 L64 69 L70 62 Z" fill="#EAF2FB"/>
+
+  <!-- Mini action glyphs inside floating bar -->
+  <!-- Copy icon glyph (left) -->
+  <rect x="37" y="42" width="10" height="12" rx="2" fill="none" stroke="#1868C5" stroke-width="2.2"/>
+  <path d="M41 42 V40 C41 39 41.9 38.2 43 38.2 H49 C50.1 38.2 51 39 51 40 V49 C51 50.1 50.1 51 49 51 H47" fill="none" stroke="#1868C5" stroke-width="2.1" stroke-linecap="round"/>
+
+  <!-- Center Plasma accent action dot -->
+  <circle cx="64" cy="48" r="5.5" fill="#1D99F3"/>
+  <circle cx="64" cy="48" r="2.2" fill="#FFFFFF"/>
+
+  <!-- Right 3-dots settings menu glyph -->
+  <circle cx="84" cy="42.5" r="2" fill="#3B5570"/>
+  <circle cx="84" cy="48" r="2" fill="#3B5570"/>
+  <circle cx="84" cy="53.5" r="2" fill="#3B5570"/>
+
+  <!-- Highlighted text selection bar -->
+  <rect x="24" y="77" width="66" height="22" rx="7" fill="#FFFFFF" fill-opacity="0.22" stroke="#8AD8FF" stroke-opacity="0.65" stroke-width="1.5"/>
+  <rect x="33" y="85" width="48" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.95"/>
+
+  <!-- Crisp I-beam text cursor -->
+  <path d="M95 75 H103 M99 75 V101 M95 101 H103" fill="none" stroke="#FFFFFF" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

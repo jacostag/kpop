@@ -4,6 +4,7 @@
 #include <QDBusInterface>
 #include <QDebug>
 #include <QFile>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -154,6 +155,18 @@ static int runSmokeTest(QApplication &app)
     return fail("word_count mismatch");
   }
 
+  // Test bundled App Icon & 4 Light/Dark Tray Icon SVGs
+  for (const QString &res : {
+         QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/org.kde.kpop.svg"),
+         QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/tray-enabled-light.svg"),
+         QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/tray-enabled-dark.svg"),
+         QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/tray-disabled-light.svg"),
+         QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/tray-disabled-dark.svg")}) {
+    if (QIcon(res).pixmap(QSize(22, 22)).isNull()) {
+      return fail("Bundled app/tray SVG icon failed to render");
+    }
+  }
+
   // Test TintedIconProvider
   auto *provider = new TintedIconProvider();
   for (const QString &icon : {QStringLiteral("markdown"), QStringLiteral("count"), QStringLiteral("dots-vertical")}) {
@@ -198,6 +211,12 @@ int main(int argc, char *argv[])
   app.setApplicationDisplayName(QStringLiteral("KPop"));
   app.setOrganizationDomain(QStringLiteral("kde.org"));
   app.setDesktopFileName(QStringLiteral("org.kde.kpop"));
+  app.setWindowIcon(
+    QIcon::fromTheme(
+      QStringLiteral("org.kde.kpop"),
+      QIcon(QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/org.kde.kpop.svg"))
+    )
+  );
   app.setQuitOnLastWindowClosed(false);
 
   if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
