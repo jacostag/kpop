@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to **KPop** are documented in this file.
+
+## [v0.1.4] - 2026-12-10
+
+### Added
+- **Custom Breeze App Icon (`org.kde.kpop.svg`)**: Native `128×128` vector icon depicting KPop's floating selection pill toolbar over highlighted text, installed to `hicolor/scalable/apps/` and used across Kickoff, KRunner, Settings, and Plasma notifications.
+- **Theme-Aware Pill Tray Icons**: Four dedicated `22×22` SVGs (`Enabled` & `Disabled` × `Light` & `Dark`) with live Plasma palette detection (`QEvent::ApplicationPaletteChange`) so the tray icon switches automatically with your Plasma theme.
+- **Automated CI Smoke Tests**: Added `--smoke-test` CLI mode and `ctest` target (`kpop_smoke_test`) wired into `.github/workflows/ci.yml` and as a `test` gate before packaging in `.github/workflows/release.yml`.
+- **10-Second Framed Demo GIFs**: Added Light & Dark `<picture>` looping demo GIFs in `README.md`.
+
+## [v0.1.3] - 2026-12-10
+
+### Added
+- **Edit Custom Actions**: Added an **Edit** button in **Settings → Actions** to modify existing custom actions in place.
+- **Multi-Monitor & Screen-Edge Clamping**: Binds `PopBar` to the cursor's active `QScreen`, clamps to screen-local `availableGeometry()`, and flips below the cursor near the top screen edge.
+- **New Smart Detectors & Transforms**: Added **Unix Timestamp → Date**, **Minify JSON**, **URL Decode**, and **URL Encode** (with `v2 → v3` config migration).
+- **License**: Added `GPL-3.0-or-later` `LICENSE` file.
+
+### Fixed
+- **Dark-Mode SVG Icon Tinting**: Added `TintedIconProvider` (`image://kpop-icon/...`) so `M↓`, `+?`, and `⋮` tint cleanly on Breeze Dark and Custom popup themes.
+- **Shutdown Crash (`SIGSEGV`)**: Removed duplicate `QMenu` deletion in `TrayController::~TrayController()` (already owned by `KStatusNotifierItem`).
+
+## [v0.1.2] - 2026-12-10
+
+### Fixed
+- **KWin Script Upgrade Reload**: Unloads and reloads `kwin-kpop-cursor-bridge` on startup (`unloadScript` → `reconfigure` → `Scripting.start`) so package upgrades immediately activate the updated KWin JS without relogging.
+
+### Changed
+- Added Breeze Dark (`*_dark.png`) screenshots and Light/Dark `<picture>` support in `README.md`.
+
+## [v0.1.1] - 2026-12-10
+
+### Fixed
+- **Mouse Shake Trigger**: Moved cursor-shake reversal detection into KWin 6 JS (`kwin-kpop-cursor-bridge`), added `"EnabledByDefault": true`, and auto-enabled/configured the KWin bridge via `KF6::ConfigCore`.
+
+## [v0.1.0] - 2026-12-10
+
+### Added
+- Initial public release of **KPop** — native C++20 / Qt 6 / KF6 / LayerShellQt floating selection toolbar for KDE Plasma 6 Wayland with persistent `libei` RemoteDesktop paste-back, Klipper D-Bus fallback, native Breeze Settings window, system tray icon, Allow/Exclusion Rules, custom actions, global shortcut recorder, mouse shake trigger, and multi-distro Linux packages (Arch, Arch `-bin`, Fedora RPM, Debian/Ubuntu DEB, `tar.gz`).

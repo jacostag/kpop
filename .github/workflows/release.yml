@@ -188,6 +188,9 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download all package artifacts
         uses: actions/download-artifact@v8
         with:
@@ -201,6 +204,17 @@ jobs:
           rm -f release-packages/VERSION.txt
           TAG="v${VERSION}"
 
+          NOTES_FILE="/tmp/release-notes.md"
+          awk -v tag="[${TAG}]" '
+            $0 ~ "^## \\[" substr(tag, 2, length(tag)-2) "\\]" { found=1; next }
+            /^## \[/ && found { exit }
+            found { print }
+          ' CHANGELOG.md > "${NOTES_FILE}" || true
+
+          if [[ ! -s "${NOTES_FILE}" ]]; then
+            printf 'Automated multi-distro Linux release for KPop %s (Arch, Arch -bin, Fedora RPM, Debian/Ubuntu DEB, and Linux x86_64 tar.gz).\n' "${TAG}" > "${NOTES_FILE}"
+          fi
+
           if gh release view "${TAG}" >/dev/null 2>&1; then
             EXISTING=$(gh release view "${TAG}" --json assets --jq '.assets[].name')
             for asset in ${EXISTING}; do
@@ -209,11 +223,11 @@ jobs:
               fi
             done
             gh release upload "${TAG}" release-packages/* --clobber
-            gh release edit "${TAG}" --draft=false --prerelease=false --latest
+            gh release edit "${TAG}" --notes-file "${NOTES_FILE}" --draft=false --prerelease=false --latest
           else
             gh release create "${TAG}" release-packages/* \
               --target "${GITHUB_SHA}" \
               --title "KPop ${TAG}" \
-              --notes "Automated multi-distro Linux release for KPop ${TAG} (Arch, Arch -bin, Fedora RPM, Debian/Ubuntu DEB, and Linux x86_64 tar.gz)." \
+              --notes-file "${NOTES_FILE}" \
               --latest
           fi
