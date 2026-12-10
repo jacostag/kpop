@@ -174,7 +174,7 @@ private:
   static QVariantList scanInstalledApps();
   void rebuildEnabledList();
   void updateWatcher(const QString &filePath);
-  void syncKWinBridgeConfig() const;
+  void syncKWinBridgeConfig(bool forceReloadScript = false) const;
   QString defaultUserConfigPath() const;
   QString resolveConfigPath() const;
 

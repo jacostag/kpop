@@ -6,6 +6,7 @@
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDBusReply>
+#include <QDebug>
 #include <QMimeData>
 
 namespace {
@@ -206,7 +207,11 @@ void SelectionMonitor::updatePointerContext(int x, int y, const QString &resourc
 void SelectionMonitor::triggerFromShake(int x, int y, const QString &resourceClass)
 {
   updatePointerContext(x, y, resourceClass);
-  if (isShakeEnabled() && isWindowAllowed()) {
+  const bool shakeOn = isShakeEnabled();
+  const bool allowed = isWindowAllowed();
+  qInfo() << "kpop: triggerFromShake" << x << y << resourceClass
+          << "shakeEnabled=" << shakeOn << "windowAllowed=" << allowed;
+  if (shakeOn && allowed) {
     triggerManually();
   }
 }

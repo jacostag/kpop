@@ -70,11 +70,11 @@ ConfigManager::ConfigManager(QObject *parent)
   });
 
   reload();
-  syncKWinBridgeConfig();
+  syncKWinBridgeConfig(true);
   refreshAutostartState();
 }
 
-void ConfigManager::syncKWinBridgeConfig() const
+void ConfigManager::syncKWinBridgeConfig(bool forceReloadScript) const
 {
   auto kwinCfg = KSharedConfig::openConfig(QStringLiteral("kwinrc"));
   KConfigGroup plugins = kwinCfg->group(QStringLiteral("Plugins"));
@@ -107,13 +107,29 @@ void ConfigManager::syncKWinBridgeConfig() const
   scriptCfg.writeEntry(QStringLiteral("cooldownMs"), cooldownMs);
   kwinCfg->sync();
 
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    return;
+  }
+
+  if (forceReloadScript) {
+    QDBusMessage unloadMsg = QDBusMessage::createMethodCall(
+      QStringLiteral("org.kde.KWin"),
+      QStringLiteral("/Scripting"),
+      QStringLiteral("org.kde.kwin.Scripting"),
+      QStringLiteral("unloadScript")
+    );
+    unloadMsg << QStringLiteral("kwin-kpop-cursor-bridge");
+    bus.call(unloadMsg, QDBus::Block, 500);
+  }
+
   QDBusMessage msg = QDBusMessage::createMethodCall(
     QStringLiteral("org.kde.KWin"),
     QStringLiteral("/KWin"),
     QStringLiteral("org.kde.KWin"),
     QStringLiteral("reconfigure")
   );
-  QDBusConnection::sessionBus().asyncCall(msg);
+  bus.call(msg, QDBus::Block, 500);
 
   QDBusMessage startMsg = QDBusMessage::createMethodCall(
     QStringLiteral("org.kde.KWin"),
@@ -121,7 +137,7 @@ void ConfigManager::syncKWinBridgeConfig() const
     QStringLiteral("org.kde.kwin.Scripting"),
     QStringLiteral("start")
   );
-  QDBusConnection::sessionBus().asyncCall(startMsg);
+  bus.asyncCall(startMsg);
 }
 
 bool ConfigManager::defaultIconOnlyForId(const QString &id)
@@ -573,7 +589,7 @@ bool ConfigManager::save()
   if (ok) {
     m_activeConfigPath = targetPath;
     updateWatcher(targetPath);
-    syncKWinBridgeConfig();
+    syncKWinBridgeConfig(false);
     Q_EMIT configReloaded();
   }
   return ok;
