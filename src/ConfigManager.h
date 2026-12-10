@@ -1,10 +1,13 @@
 #pragma once
 
+#include <functional>
+
 #include <QFileSystemWatcher>
 #include <QList>
 #include <QObject>
 #include <QString>
 #include <QStringList>
+#include <QVariantList>
 
 struct ExtensionEntry {
   QString id;
@@ -12,6 +15,7 @@ struct ExtensionEntry {
   QString shortLabel;
   QString category;
   bool enabled = true;
+  bool iconOnly = false;
   QString iconKey;
   QString matchRegex;
   QString executionKind;
@@ -43,34 +47,96 @@ struct KPopSettings {
 class ConfigManager : public QObject
 {
   Q_OBJECT
+  Q_PROPERTY(bool autoPopupEnabled READ autoPopupEnabled NOTIFY configReloaded)
+  Q_PROPERTY(int debounceMs READ debounceMs NOTIFY configReloaded)
+  Q_PROPERTY(int minChars READ minChars NOTIFY configReloaded)
+  Q_PROPERTY(int maxChars READ maxChars NOTIFY configReloaded)
+  Q_PROPERTY(int dismissTimeoutMs READ dismissTimeoutMs NOTIFY configReloaded)
+  Q_PROPERTY(bool klipperFallback READ klipperFallback NOTIFY configReloaded)
+  Q_PROPERTY(QString shortcutFallback READ shortcutFallback NOTIFY configReloaded)
   Q_PROPERTY(QString popupTheme READ popupTheme NOTIFY configReloaded)
   Q_PROPERTY(QString layerLevel READ layerLevel NOTIFY configReloaded)
   Q_PROPERTY(int cursorOffsetY READ cursorOffsetY NOTIFY configReloaded)
+  Q_PROPERTY(QString pasteBackend READ pasteBackend NOTIFY configReloaded)
+  Q_PROPERTY(QString searchEngineUrl READ searchEngineUrl NOTIFY configReloaded)
+  Q_PROPERTY(QStringList excludedWindowClasses READ excludedWindowClasses NOTIFY configReloaded)
+  Q_PROPERTY(QVariantList allActionsModel READ allActionsModel NOTIFY configReloaded)
   Q_PROPERTY(QString activeConfigPath READ activeConfigPath NOTIFY configReloaded)
+  Q_PROPERTY(bool autostartEnabled READ autostartEnabled NOTIFY autostartChanged)
 
 public:
   explicit ConfigManager(QObject *parent = nullptr);
 
   const KPopSettings &settings() const { return m_settings; }
-  const QList<ExtensionEntry> &extensions() const { return m_extensions; }
+  const QList<ExtensionEntry> &extensions() const { return m_enabledExtensions; }
+  const QList<ExtensionEntry> &allExtensions() const { return m_allExtensions; }
 
+  bool autoPopupEnabled() const { return m_settings.autoPopupEnabled; }
+  int debounceMs() const { return m_settings.debounceMs; }
+  int minChars() const { return m_settings.minChars; }
+  int maxChars() const { return m_settings.maxChars; }
+  int dismissTimeoutMs() const { return m_settings.dismissTimeoutMs; }
+  bool klipperFallback() const { return m_settings.klipperFallback; }
+  QString shortcutFallback() const { return m_settings.shortcutFallback; }
   QString popupTheme() const { return m_settings.popupTheme; }
   QString layerLevel() const { return m_settings.layerLevel; }
   int cursorOffsetY() const { return m_settings.cursorOffsetY; }
+  QString pasteBackend() const { return m_settings.pasteBackend; }
+  QString searchEngineUrl() const { return m_settings.searchEngineUrl; }
+  QStringList excludedWindowClasses() const { return m_settings.excludedWindowClasses; }
+  QVariantList allActionsModel() const;
   QString activeConfigPath() const { return m_activeConfigPath; }
+  bool autostartEnabled() const { return m_autostartEnabled; }
 
   Q_INVOKABLE bool reload();
   bool loadFromFile(const QString &filePath);
+  bool save();
+  void setWritableConfigPath(const QString &filePath);
+  void setSystemctlRunner(std::function<int(const QStringList &)> runner);
+
+  Q_INVOKABLE bool setAutoPopupEnabled(bool enabled);
+  Q_INVOKABLE bool saveGeneralSettings(
+    bool autoPopup,
+    int debounceMs,
+    int minChars,
+    int maxChars,
+    int dismissTimeoutMs,
+    bool klipperFallback,
+    const QString &searchEngineUrl
+  );
+  Q_INVOKABLE bool saveWaylandSettings(
+    const QString &layerLevel,
+    int cursorOffsetY,
+    const QString &popupTheme,
+    const QString &pasteBackend
+  );
+  Q_INVOKABLE bool setExcludedWindowClasses(const QStringList &classes);
+  Q_INVOKABLE bool addExcludedWindowClass(const QString &windowClass);
+  Q_INVOKABLE bool removeExcludedWindowClass(const QString &windowClass);
+  Q_INVOKABLE bool setActionEnabled(const QString &actionId, bool enabled);
+  Q_INVOKABLE bool setActionIconOnly(const QString &actionId, bool iconOnly);
+  Q_INVOKABLE bool moveAction(const QString &actionId, int delta);
+  Q_INVOKABLE bool setAutostartEnabled(bool enabled);
+  Q_INVOKABLE void refreshAutostartState();
 
 Q_SIGNALS:
   void configReloaded();
+  void autostartChanged();
 
 private:
+  static bool defaultIconOnlyForId(const QString &id);
+  void rebuildEnabledList();
   void updateWatcher(const QString &filePath);
+  QString defaultUserConfigPath() const;
   QString resolveConfigPath() const;
 
   KPopSettings m_settings;
-  QList<ExtensionEntry> m_extensions;
+  QList<ExtensionEntry> m_allExtensions;
+  QList<ExtensionEntry> m_enabledExtensions;
   QString m_activeConfigPath;
+  QString m_writableConfigPath;
+  bool m_autostartEnabled = false;
+  bool m_saving = false;
   QFileSystemWatcher m_watcher;
+  std::function<int(const QStringList &)> m_systemctlRunner;
 };

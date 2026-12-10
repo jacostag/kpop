@@ -6,36 +6,83 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
+#include <QSaveFile>
 #include <QStandardPaths>
+
+namespace {
+int defaultSystemctlRunner(const QStringList &args)
+{
+  QProcess proc;
+  proc.start(QStringLiteral("systemctl"), args);
+  if (!proc.waitForFinished(3000)) {
+    return -1;
+  }
+  return (proc.exitStatus() == QProcess::NormalExit) ? proc.exitCode() : -1;
+}
+}
 
 ConfigManager::ConfigManager(QObject *parent)
   : QObject(parent)
+  , m_systemctlRunner(defaultSystemctlRunner)
 {
   connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
+    if (m_saving) {
+      return;
+    }
     loadFromFile(path);
     updateWatcher(path);
   });
   connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
+    if (m_saving) {
+      return;
+    }
     reload();
   });
 
   reload();
+  refreshAutostartState();
+}
+
+bool ConfigManager::defaultIconOnlyForId(const QString &id)
+{
+  return id == QStringLiteral("core-copy")
+    || id == QStringLiteral("core-cut")
+    || id == QStringLiteral("core-paste");
+}
+
+QString ConfigManager::defaultUserConfigPath() const
+{
+  return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+    + QStringLiteral("/kpop/extensions.json");
 }
 
 QString ConfigManager::resolveConfigPath() const
 {
-  const QString userConfig =
-    QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
-    + QStringLiteral("/kpop/extensions.json");
+  if (!m_writableConfigPath.isEmpty() && QFile::exists(m_writableConfigPath)) {
+    return m_writableConfigPath;
+  }
+
+  const QString userConfig = defaultUserConfigPath();
   if (QFile::exists(userConfig)) {
     return userConfig;
   }
 
-  const QString systemConfig = QStandardPaths::locate(
+  return QStandardPaths::locate(
     QStandardPaths::GenericDataLocation,
     QStringLiteral("kpop/extensions.json")
   );
-  return systemConfig;
+}
+
+void ConfigManager::setWritableConfigPath(const QString &filePath)
+{
+  m_writableConfigPath = filePath;
+}
+
+void ConfigManager::setSystemctlRunner(std::function<int(const QStringList &)> runner)
+{
+  m_systemctlRunner = std::move(runner);
+  refreshAutostartState();
 }
 
 bool ConfigManager::reload()
@@ -85,7 +132,8 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     next.debounceMs = qBound(0, trigger.value(QStringLiteral("debounceMs")).toInt(next.debounceMs), 5000);
     next.minChars = qBound(1, trigger.value(QStringLiteral("minChars")).toInt(next.minChars), 1000);
     next.maxChars = qBound(next.minChars, trigger.value(QStringLiteral("maxChars")).toInt(next.maxChars), 100000);
-    next.dismissTimeoutMs = qBound(500, trigger.value(QStringLiteral("dismissTimeoutMs")).toInt(next.dismissTimeoutMs), 60000);
+    const int rawDismiss = trigger.value(QStringLiteral("dismissTimeoutMs")).toInt(next.dismissTimeoutMs);
+    next.dismissTimeoutMs = (rawDismiss <= 0) ? 0 : qBound(500, rawDismiss, 60000);
     next.klipperFallback = trigger.value(QStringLiteral("klipperFallback")).toBool(next.klipperFallback);
     const QString shortcut = trigger.value(QStringLiteral("shortcutFallback")).toString().trimmed();
     if (!shortcut.isEmpty()) {
@@ -125,33 +173,315 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     next.excludedWindowClasses = excluded;
   }
 
-  QList<ExtensionEntry> nextActions;
+  QList<ExtensionEntry> nextAll;
   const QJsonArray actionsArr = root.value(QStringLiteral("actions")).toArray();
   for (const QJsonValue &val : actionsArr) {
     const QJsonObject obj = val.toObject();
-    if (!obj.value(QStringLiteral("enabled")).toBool(true)) {
-      continue;
-    }
     ExtensionEntry entry;
     entry.id = obj.value(QStringLiteral("id")).toString();
     entry.name = obj.value(QStringLiteral("name")).toString();
     entry.shortLabel = obj.value(QStringLiteral("shortLabel")).toString();
     entry.category = obj.value(QStringLiteral("category")).toString();
-    entry.enabled = true;
+    entry.enabled = obj.value(QStringLiteral("enabled")).toBool(true);
+    entry.iconOnly = obj.contains(QStringLiteral("iconOnly"))
+      ? obj.value(QStringLiteral("iconOnly")).toBool(false)
+      : defaultIconOnlyForId(entry.id);
     entry.iconKey = obj.value(QStringLiteral("iconKey")).toString();
     entry.matchRegex = obj.value(QStringLiteral("matchRegex")).toString();
     entry.executionKind = obj.value(QStringLiteral("executionKind")).toString();
     entry.payload = obj.value(QStringLiteral("payload")).toString();
     entry.outputBehavior = obj.value(QStringLiteral("outputBehavior")).toString();
     if (!entry.id.isEmpty()) {
-      nextActions.append(entry);
+      nextAll.append(entry);
     }
   }
 
   m_settings = next;
-  m_extensions = nextActions;
+  m_allExtensions = nextAll;
+  rebuildEnabledList();
   m_activeConfigPath = filePath;
   Q_EMIT configReloaded();
+  return true;
+}
+
+void ConfigManager::rebuildEnabledList()
+{
+  m_enabledExtensions.clear();
+  for (const ExtensionEntry &entry : m_allExtensions) {
+    if (entry.enabled) {
+      m_enabledExtensions.append(entry);
+    }
+  }
+}
+
+QVariantList ConfigManager::allActionsModel() const
+{
+  QVariantList list;
+  list.reserve(m_allExtensions.size());
+  for (const ExtensionEntry &entry : m_allExtensions) {
+    QVariantMap m;
+    m.insert(QStringLiteral("id"), entry.id);
+    m.insert(QStringLiteral("name"), entry.name);
+    m.insert(QStringLiteral("shortLabel"), entry.shortLabel);
+    m.insert(QStringLiteral("category"), entry.category);
+    m.insert(QStringLiteral("enabled"), entry.enabled);
+    m.insert(QStringLiteral("iconOnly"), entry.iconOnly);
+    m.insert(QStringLiteral("iconKey"), entry.iconKey);
+    m.insert(QStringLiteral("executionKind"), entry.executionKind);
+    list.append(m);
+  }
+  return list;
+}
+
+bool ConfigManager::save()
+{
+  const QString targetPath = m_writableConfigPath.isEmpty()
+    ? defaultUserConfigPath()
+    : m_writableConfigPath;
+
+  QDir().mkpath(QFileInfo(targetPath).absolutePath());
+
+  QJsonObject trigger;
+  trigger.insert(QStringLiteral("autoPopupEnabled"), m_settings.autoPopupEnabled);
+  trigger.insert(QStringLiteral("debounceMs"), m_settings.debounceMs);
+  trigger.insert(QStringLiteral("minChars"), m_settings.minChars);
+  trigger.insert(QStringLiteral("maxChars"), m_settings.maxChars);
+  trigger.insert(QStringLiteral("shortcutFallback"), m_settings.shortcutFallback);
+  trigger.insert(QStringLiteral("dismissTimeoutMs"), m_settings.dismissTimeoutMs);
+  trigger.insert(QStringLiteral("klipperFallback"), m_settings.klipperFallback);
+
+  QJsonObject wayland;
+  wayland.insert(QStringLiteral("layerLevel"), m_settings.layerLevel);
+  wayland.insert(QStringLiteral("cursorOffsetY"), m_settings.cursorOffsetY);
+  wayland.insert(QStringLiteral("popupTheme"), m_settings.popupTheme);
+  wayland.insert(QStringLiteral("pasteBackend"), m_settings.pasteBackend);
+
+  QJsonArray excluded;
+  for (const QString &cls : m_settings.excludedWindowClasses) {
+    excluded.append(cls);
+  }
+
+  QJsonArray actions;
+  for (const ExtensionEntry &entry : m_allExtensions) {
+    QJsonObject obj;
+    obj.insert(QStringLiteral("id"), entry.id);
+    obj.insert(QStringLiteral("name"), entry.name);
+    obj.insert(QStringLiteral("shortLabel"), entry.shortLabel);
+    obj.insert(QStringLiteral("category"), entry.category);
+    obj.insert(QStringLiteral("enabled"), entry.enabled);
+    obj.insert(QStringLiteral("iconOnly"), entry.iconOnly);
+    obj.insert(QStringLiteral("iconKey"), entry.iconKey);
+    obj.insert(QStringLiteral("matchRegex"), entry.matchRegex);
+    obj.insert(QStringLiteral("executionKind"), entry.executionKind);
+    obj.insert(QStringLiteral("payload"), entry.payload);
+    obj.insert(QStringLiteral("outputBehavior"), entry.outputBehavior);
+    actions.append(obj);
+  }
+
+  QJsonObject root;
+  root.insert(QStringLiteral("schemaVersion"), 1);
+  root.insert(QStringLiteral("appName"), m_settings.appName);
+  root.insert(QStringLiteral("searchEngineUrl"), m_settings.searchEngineUrl);
+  root.insert(QStringLiteral("trigger"), trigger);
+  root.insert(QStringLiteral("wayland"), wayland);
+  root.insert(QStringLiteral("excludedWindowClasses"), excluded);
+  root.insert(QStringLiteral("actions"), actions);
+
+  m_saving = true;
+  QSaveFile out(targetPath);
+  bool ok = false;
+  if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    out.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
+    ok = out.commit();
+  }
+  m_saving = false;
+
+  if (ok) {
+    m_activeConfigPath = targetPath;
+    updateWatcher(targetPath);
+    Q_EMIT configReloaded();
+  }
+  return ok;
+}
+
+bool ConfigManager::setAutoPopupEnabled(bool enabled)
+{
+  if (m_settings.autoPopupEnabled == enabled) {
+    return true;
+  }
+  m_settings.autoPopupEnabled = enabled;
+  return save();
+}
+
+bool ConfigManager::saveGeneralSettings(
+  bool autoPopup,
+  int debounceMs,
+  int minChars,
+  int maxChars,
+  int dismissTimeoutMs,
+  bool klipperFallback,
+  const QString &searchEngineUrl
+)
+{
+  m_settings.autoPopupEnabled = autoPopup;
+  m_settings.debounceMs = qBound(0, debounceMs, 5000);
+  m_settings.minChars = qBound(1, minChars, 1000);
+  m_settings.maxChars = qBound(m_settings.minChars, maxChars, 100000);
+  m_settings.dismissTimeoutMs = (dismissTimeoutMs <= 0) ? 0 : qBound(500, dismissTimeoutMs, 60000);
+  m_settings.klipperFallback = klipperFallback;
+  const QString trimmedUrl = searchEngineUrl.trimmed();
+  if (!trimmedUrl.isEmpty()) {
+    m_settings.searchEngineUrl = trimmedUrl;
+  }
+  return save();
+}
+
+bool ConfigManager::saveWaylandSettings(
+  const QString &layerLevel,
+  int cursorOffsetY,
+  const QString &popupTheme,
+  const QString &pasteBackend
+)
+{
+  if (layerLevel == QStringLiteral("overlay") || layerLevel == QStringLiteral("top")) {
+    m_settings.layerLevel = layerLevel;
+  }
+  m_settings.cursorOffsetY = qBound(0, cursorOffsetY, 200);
+  if (popupTheme == QStringLiteral("system")
+      || popupTheme == QStringLiteral("breeze-dark")
+      || popupTheme == QStringLiteral("breeze-light")) {
+    m_settings.popupTheme = popupTheme;
+  }
+  if (pasteBackend == QStringLiteral("libei")
+      || pasteBackend == QStringLiteral("ydotool")
+      || pasteBackend == QStringLiteral("wlcopy")) {
+    m_settings.pasteBackend = pasteBackend;
+  }
+  return save();
+}
+
+bool ConfigManager::setExcludedWindowClasses(const QStringList &classes)
+{
+  QStringList cleaned;
+  for (const QString &cls : classes) {
+    const QString t = cls.trimmed();
+    if (!t.isEmpty() && !cleaned.contains(t, Qt::CaseInsensitive)) {
+      cleaned.append(t);
+    }
+  }
+  m_settings.excludedWindowClasses = cleaned;
+  return save();
+}
+
+bool ConfigManager::addExcludedWindowClass(const QString &windowClass)
+{
+  const QString trimmed = windowClass.trimmed();
+  if (trimmed.isEmpty() || m_settings.excludedWindowClasses.contains(trimmed, Qt::CaseInsensitive)) {
+    return false;
+  }
+  m_settings.excludedWindowClasses.append(trimmed);
+  return save();
+}
+
+bool ConfigManager::removeExcludedWindowClass(const QString &windowClass)
+{
+  const qsizetype before = m_settings.excludedWindowClasses.size();
+  m_settings.excludedWindowClasses.removeAll(windowClass);
+  if (m_settings.excludedWindowClasses.size() == before) {
+    return false;
+  }
+  return save();
+}
+
+bool ConfigManager::setActionEnabled(const QString &actionId, bool enabled)
+{
+  for (ExtensionEntry &entry : m_allExtensions) {
+    if (entry.id == actionId) {
+      if (entry.enabled == enabled) {
+        return true;
+      }
+      entry.enabled = enabled;
+      rebuildEnabledList();
+      return save();
+    }
+  }
+  return false;
+}
+
+bool ConfigManager::setActionIconOnly(const QString &actionId, bool iconOnly)
+{
+  for (ExtensionEntry &entry : m_allExtensions) {
+    if (entry.id == actionId) {
+      if (entry.iconOnly == iconOnly) {
+        return true;
+      }
+      entry.iconOnly = iconOnly;
+      rebuildEnabledList();
+      return save();
+    }
+  }
+  return false;
+}
+
+bool ConfigManager::moveAction(const QString &actionId, int delta)
+{
+  if (delta == 0) {
+    return false;
+  }
+
+  qsizetype idx = -1;
+  for (qsizetype i = 0; i < m_allExtensions.size(); ++i) {
+    if (m_allExtensions.at(i).id == actionId) {
+      idx = i;
+      break;
+    }
+  }
+  if (idx < 0) {
+    return false;
+  }
+
+  const QString category = m_allExtensions.at(idx).category;
+  const qsizetype step = (delta < 0) ? -1 : 1;
+  qsizetype targetIdx = idx + step;
+  while (targetIdx >= 0 && targetIdx < m_allExtensions.size()) {
+    if (m_allExtensions.at(targetIdx).category == category) {
+      break;
+    }
+    targetIdx += step;
+  }
+  if (targetIdx < 0 || targetIdx >= m_allExtensions.size()) {
+    return false;
+  }
+
+  m_allExtensions.swapItemsAt(idx, targetIdx);
+  rebuildEnabledList();
+  return save();
+}
+
+void ConfigManager::refreshAutostartState()
+{
+  const bool next = m_systemctlRunner
+    && m_systemctlRunner({QStringLiteral("--user"), QStringLiteral("is-enabled"), QStringLiteral("kpop.service")}) == 0;
+  if (m_autostartEnabled != next) {
+    m_autostartEnabled = next;
+    Q_EMIT autostartChanged();
+  }
+}
+
+bool ConfigManager::setAutostartEnabled(bool enabled)
+{
+  if (!m_systemctlRunner) {
+    return false;
+  }
+  const QString action = enabled ? QStringLiteral("enable") : QStringLiteral("disable");
+  const int code = m_systemctlRunner({QStringLiteral("--user"), action, QStringLiteral("kpop.service")});
+  if (code != 0) {
+    return false;
+  }
+  if (m_autostartEnabled != enabled) {
+    m_autostartEnabled = enabled;
+    Q_EMIT autostartChanged();
+  }
   return true;
 }
 
