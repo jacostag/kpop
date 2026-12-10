@@ -35,21 +35,69 @@ Window {
     ? configManager.customHoverColor
     : "#1D99F3"
 
+  property string hoveredLabel: ""
+  property real hoveredCenterX: width / 2
+  property string inlineCountText: ""
+  readonly property int tooltipAreaHeight: 28
+
   property var activeActions: selectionMonitor.visible
     ? actionRunner.matchingActions(selectionMonitor.currentText)
     : []
 
-  width: barContainer.implicitWidth + 12
-  height: barContainer.implicitHeight + 12
+  width: Math.max(barContainer.implicitWidth + 12, hoverPill.implicitWidth + 16)
+  height: barContainer.implicitHeight + tooltipAreaHeight + 12
+
+  Connections {
+    target: selectionMonitor
+    function onVisibleChanged() {
+      if (!selectionMonitor.visible) {
+        root.hoveredLabel = ""
+        root.inlineCountText = ""
+      }
+    }
+    function onCurrentTextChanged() {
+      root.inlineCountText = ""
+    }
+  }
 
   SystemPalette {
     id: palette
     colorGroup: SystemPalette.Active
   }
 
+  // Floating hover label rendered directly ON TOP of hovered icon-only buttons
+  Rectangle {
+    id: hoverPill
+    y: 2
+    x: Math.max(6, Math.min(root.width - width - 6, root.hoveredCenterX - width / 2))
+    radius: 6
+    color: root.bgColor
+    border.width: 1
+    border.color: root.borderColor
+    implicitWidth: hoverText.implicitWidth + 14
+    implicitHeight: hoverText.implicitHeight + 6
+    opacity: root.hoveredLabel.length > 0 && root.visible ? 1.0 : 0.0
+    visible: opacity > 0.01
+
+    Behavior on opacity {
+      NumberAnimation { duration: 100; easing.type: Easing.OutCubic }
+    }
+
+    Text {
+      id: hoverText
+      anchors.centerIn: parent
+      text: root.hoveredLabel
+      font.pixelSize: 11
+      font.weight: Font.Medium
+      color: root.textColor
+    }
+  }
+
   Rectangle {
     id: barContainer
-    anchors.centerIn: parent
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    anchors.bottomMargin: 6
     radius: 10
     color: root.bgColor
     border.width: 1
@@ -68,7 +116,12 @@ Window {
     }
 
     HoverHandler {
-      onHoveredChanged: selectionMonitor.setHovered(hovered)
+      onHoveredChanged: {
+        selectionMonitor.setHovered(hovered)
+        if (!hovered) {
+          root.hoveredLabel = ""
+        }
+      }
     }
 
     RowLayout {
@@ -82,17 +135,25 @@ Window {
         delegate: Button {
           id: actionBtn
           required property var modelData
-          property bool isIconOnly: Boolean(modelData.iconOnly)
+          property bool isCountAction: modelData.executionKind === "word_count"
+          property bool showingInlineCount: isCountAction && root.inlineCountText.length > 0
+          property bool isIconOnly: Boolean(modelData.iconOnly) && !showingInlineCount
 
-          text: modelData.label
+          text: showingInlineCount ? root.inlineCountText : modelData.label
           flat: true
           padding: 6
           leftPadding: isIconOnly ? 8 : 10
           rightPadding: isIconOnly ? 8 : 10
 
-          ToolTip.visible: actionBtn.hovered && isIconOnly
-          ToolTip.delay: 300
-          ToolTip.text: modelData.name
+          onHoveredChanged: {
+            if (hovered && isIconOnly) {
+              const pt = actionBtn.mapToItem(root.contentItem, actionBtn.width / 2, 0)
+              root.hoveredCenterX = pt.x
+              root.hoveredLabel = modelData.name
+            } else if (!hovered && root.hoveredLabel === modelData.name) {
+              root.hoveredLabel = ""
+            }
+          }
 
           contentItem: Item {
             implicitWidth: actionBtn.isIconOnly ? iconItem.implicitWidth : labelItem.implicitWidth
@@ -128,8 +189,13 @@ Window {
           }
 
           onClicked: {
-            actionRunner.executeAction(modelData.id, selectionMonitor.currentText)
-            selectionMonitor.dismiss()
+            if (actionBtn.isCountAction) {
+              root.inlineCountText = actionRunner.executeAction(modelData.id, selectionMonitor.currentText)
+              root.hoveredLabel = ""
+            } else {
+              actionRunner.executeAction(modelData.id, selectionMonitor.currentText)
+              selectionMonitor.dismiss()
+            }
           }
         }
       }

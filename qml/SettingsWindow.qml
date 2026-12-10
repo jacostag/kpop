@@ -7,10 +7,10 @@ import org.kde.kirigami as Kirigami
 ApplicationWindow {
   id: settingsWin
   title: "KPop Settings"
-  width: 780
-  height: 580
-  minimumWidth: 660
-  minimumHeight: 480
+  width: 820
+  height: 610
+  minimumWidth: 680
+  minimumHeight: 500
   visible: false
 
   Kirigami.Theme.colorSet: Kirigami.Theme.Window
@@ -32,9 +32,11 @@ ApplicationWindow {
 
   property int currentSection: 0
   property string activeColorTarget: ""
+  property bool recordingShortcut: false
 
   onClosing: function(close) {
     close.accepted = false
+    settingsWin.recordingShortcut = false
     settingsWin.hide()
   }
 
@@ -46,7 +48,8 @@ ApplicationWindow {
       maxCharsSpin.value,
       dismissSecSpin.value * 1000,
       klipperSwitch.checked,
-      searchUrlField.text
+      searchUrlField.text,
+      triggerModeCombo.currentValue
     )
   }
 
@@ -79,6 +82,71 @@ ApplicationWindow {
     return out
   }
 
+  function filteredApps(query) {
+    const q = (query || "").trim().toLowerCase()
+    const out = []
+    const seen = {}
+
+    const recent = selectionMonitor.recentWindowClasses
+    for (let i = 0; i < recent.length; ++i) {
+      const cls = recent[i]
+      const key = cls.toLowerCase()
+      if (seen[key]) continue
+      if (q.length === 0 || key.indexOf(q) !== -1) {
+        seen[key] = true
+        out.push({ name: cls, resourceClass: cls, icon: "window", source: "Recent" })
+      }
+    }
+
+    const installed = configManager.installedAppsModel
+    for (let j = 0; j < installed.length; ++j) {
+      const app = installed[j]
+      const key = app.resourceClass.toLowerCase()
+      if (seen[key]) continue
+      if (q.length === 0
+          || app.name.toLowerCase().indexOf(q) !== -1
+          || key.indexOf(q) !== -1) {
+        seen[key] = true
+        out.push({
+          name: app.name,
+          resourceClass: app.resourceClass,
+          icon: app.icon,
+          source: "App"
+        })
+      }
+      if (out.length >= 40) break
+    }
+    return out
+  }
+
+  function keyEventToSequence(event) {
+    const key = event.key
+    if (key === Qt.Key_Control || key === Qt.Key_Shift || key === Qt.Key_Alt
+        || key === Qt.Key_Meta || key === Qt.Key_Super_L || key === Qt.Key_Super_R) {
+      return ""
+    }
+    const parts = []
+    if (event.modifiers & Qt.MetaModifier) parts.push("Meta")
+    if (event.modifiers & Qt.ControlModifier) parts.push("Ctrl")
+    if (event.modifiers & Qt.AltModifier) parts.push("Alt")
+    if (event.modifiers & Qt.ShiftModifier) parts.push("Shift")
+
+    let keyName = ""
+    if (key === Qt.Key_Space) keyName = "Space"
+    else if (key === Qt.Key_Return || key === Qt.Key_Enter) keyName = "Return"
+    else if (key === Qt.Key_Tab) keyName = "Tab"
+    else if (key >= Qt.Key_F1 && key <= Qt.Key_F12) keyName = "F" + (key - Qt.Key_F1 + 1)
+    else if (key >= Qt.Key_A && key <= Qt.Key_Z) keyName = String.fromCharCode(key)
+    else if (key >= Qt.Key_0 && key <= Qt.Key_9) keyName = String.fromCharCode(key)
+    else if (event.text && event.text.trim().length === 1) keyName = event.text.trim().toUpperCase()
+
+    if (!keyName || parts.length === 0) {
+      return ""
+    }
+    parts.push(keyName)
+    return parts.join("+")
+  }
+
   ColorDialog {
     id: colorPicker
     title: "Choose Popup Color"
@@ -89,6 +157,104 @@ ApplicationWindow {
       else if (settingsWin.activeColorTarget === "text") textHexField.text = hex
       else if (settingsWin.activeColorTarget === "hover") hoverHexField.text = hex
       settingsWin.saveColors()
+    }
+  }
+
+  Dialog {
+    id: addActionDialog
+    title: "Add Custom Action"
+    modal: true
+    anchors.centerIn: parent
+    width: 480
+    standardButtons: Dialog.Ok | Dialog.Cancel
+
+    onAccepted: {
+      configManager.addCustomAction(
+        customNameField.text,
+        customLabelField.text,
+        customKindCombo.currentValue,
+        customPayloadField.text,
+        customRegexField.text,
+        customOutputCombo.currentValue,
+        customIconOnlyCheck.checked
+      )
+      customNameField.text = ""
+      customLabelField.text = ""
+      customPayloadField.text = ""
+      customRegexField.text = ""
+      customIconOnlyCheck.checked = false
+    }
+
+    ColumnLayout {
+      width: parent.width
+      spacing: 8
+
+      GridLayout {
+        Layout.fillWidth: true
+        columns: 2
+        columnSpacing: 10
+        rowSpacing: 8
+
+        Label { text: "Name:" }
+        TextField {
+          id: customNameField
+          Layout.fillWidth: true
+          placeholderText: "e.g. Translate Selection"
+        }
+
+        Label { text: "Short Label:" }
+        TextField {
+          id: customLabelField
+          Layout.fillWidth: true
+          placeholderText: "e.g. Translate"
+        }
+
+        Label { text: "Kind:" }
+        ComboBox {
+          id: customKindCombo
+          Layout.fillWidth: true
+          textRole: "label"
+          valueRole: "value"
+          model: [
+            { label: "Shell Command ($KPOP_TEXT)", value: "shell" },
+            { label: "Open URL ({{QUERY}} / {{TEXT}})", value: "url" },
+            { label: "KRunner / D-Bus", value: "krunner" }
+          ]
+        }
+
+        Label { text: "Payload:" }
+        TextField {
+          id: customPayloadField
+          Layout.fillWidth: true
+          placeholderText: "Command or URL template"
+        }
+
+        Label { text: "Match Regex (optional):" }
+        TextField {
+          id: customRegexField
+          Layout.fillWidth: true
+          placeholderText: "Leave empty to show for all text"
+        }
+
+        Label { text: "Output Behavior:" }
+        ComboBox {
+          id: customOutputCombo
+          Layout.fillWidth: true
+          textRole: "label"
+          valueRole: "value"
+          model: [
+            { label: "Copy stdout to clipboard", value: "copy" },
+            { label: "Replace selection (paste back)", value: "replace" },
+            { label: "Show Plasma notification", value: "notify" },
+            { label: "Open / fire and forget", value: "open" }
+          ]
+        }
+      }
+
+      CheckBox {
+        id: customIconOnlyCheck
+        text: "Show as icon only in popup bar"
+      }
     }
   }
 
@@ -166,7 +332,7 @@ ApplicationWindow {
             { title: "General & Trigger", icon: "configure" },
             { title: "Actions", icon: "view-list-icons" },
             { title: "Appearance & Wayland", icon: "preferences-desktop-color" },
-            { title: "Exclusions", icon: "window-close" }
+            { title: "Rules", icon: "view-filter" }
           ]
 
           delegate: ItemDelegate {
@@ -221,7 +387,6 @@ ApplicationWindow {
       }
     }
 
-    // Subtle Vertical Divider
     Rectangle {
       Layout.preferredWidth: 1
       Layout.fillHeight: true
@@ -251,13 +416,34 @@ ApplicationWindow {
             spacing: 12
 
             SettingsCard {
-              heading: "Startup & Activation"
+              heading: "Startup & Trigger Mode"
 
               Switch {
                 id: autoPopupSwitch
-                text: "Enable automatic popup on text selection"
+                text: "Enable KPop automatic triggers"
                 checked: configManager.autoPopupEnabled
                 onToggled: settingsWin.saveGeneral()
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+
+                Label { text: "Trigger mode:" }
+                ComboBox {
+                  id: triggerModeCombo
+                  Layout.fillWidth: true
+                  textRole: "label"
+                  valueRole: "value"
+                  model: [
+                    { label: "Text Highlight (Primary Selection)", value: "selection" },
+                    { label: "Copy Only (Ctrl+C)", value: "copy" },
+                    { label: "Both (Highlight + Copy)", value: "both" },
+                    { label: "Shortcut Only (Manual)", value: "manual" }
+                  ]
+                  currentIndex: Math.max(0, indexOfValue(configManager.triggerMode))
+                  onActivated: settingsWin.saveGeneral()
+                }
               }
 
               Switch {
@@ -272,6 +458,61 @@ ApplicationWindow {
                 text: "Use Klipper D-Bus fallback when unfocused Wayland reads are stale"
                 checked: configManager.klipperFallback
                 onToggled: settingsWin.saveGeneral()
+              }
+            }
+
+            SettingsCard {
+              heading: "Global Shortcut Trigger"
+
+              Switch {
+                id: shortcutSwitch
+                text: "Enable global shortcut to summon KPop bar"
+                checked: configManager.shortcutEnabled
+                onToggled: configManager.saveShortcutSettings(checked, configManager.shortcutFallback)
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                enabled: shortcutSwitch.checked
+
+                Label { text: "Shortcut:" }
+
+                Button {
+                  id: shortcutRecordBtn
+                  Layout.preferredWidth: 210
+                  text: settingsWin.recordingShortcut
+                    ? "Press key combo… (Esc cancels)"
+                    : configManager.shortcutFallback
+                  highlighted: settingsWin.recordingShortcut
+                  onClicked: {
+                    settingsWin.recordingShortcut = !settingsWin.recordingShortcut
+                    if (settingsWin.recordingShortcut) {
+                      shortcutRecordBtn.forceActiveFocus()
+                    }
+                  }
+                  Keys.onPressed: function(event) {
+                    if (!settingsWin.recordingShortcut) return
+                    event.accepted = true
+                    if (event.key === Qt.Key_Escape) {
+                      settingsWin.recordingShortcut = false
+                      return
+                    }
+                    const seq = settingsWin.keyEventToSequence(event)
+                    if (seq.length > 0) {
+                      settingsWin.recordingShortcut = false
+                      configManager.saveShortcutSettings(shortcutSwitch.checked, seq)
+                    }
+                  }
+                }
+
+                Button {
+                  text: "Reset"
+                  onClicked: {
+                    settingsWin.recordingShortcut = false
+                    configManager.saveShortcutSettings(shortcutSwitch.checked, "Meta+Shift+Space")
+                  }
+                }
               }
             }
 
@@ -423,6 +664,22 @@ ApplicationWindow {
             y: 12
             spacing: 12
 
+            RowLayout {
+              Layout.fillWidth: true
+
+              Label {
+                Layout.fillWidth: true
+                text: "Enable, reorder, or create custom actions shown in the popup bar."
+                color: settingsWin.subtleTextColor
+              }
+
+              Button {
+                text: "Add Custom Action"
+                icon.name: "list-add"
+                onClicked: addActionDialog.open()
+              }
+            }
+
             Repeater {
               model: [
                 { key: "core", title: "Core Actions" },
@@ -443,7 +700,7 @@ ApplicationWindow {
                     required property var modelData
                     required property int index
                     Layout.fillWidth: true
-                    spacing: 8
+                    spacing: 6
 
                     Label {
                       Layout.fillWidth: true
@@ -474,6 +731,14 @@ ApplicationWindow {
                     Switch {
                       checked: Boolean(modelData.enabled)
                       onToggled: configManager.setActionEnabled(modelData.id, checked)
+                    }
+
+                    ToolButton {
+                      visible: catCard.modelData.key === "custom"
+                      icon.name: "edit-delete"
+                      ToolTip.visible: hovered
+                      ToolTip.text: "Delete Custom Action"
+                      onClicked: configManager.removeCustomAction(modelData.id)
                     }
                   }
                 }
@@ -729,8 +994,9 @@ ApplicationWindow {
                         { icon: "edit-cut", label: "", iconOnly: true },
                         { icon: "edit-copy", label: "", iconOnly: true },
                         { icon: "edit-paste", label: "", iconOnly: true },
-                        { icon: "", label: "Search", iconOnly: false },
-                        { icon: "", label: "UPPER", iconOnly: false }
+                        { icon: "qrc:/qt/qml/org/kde/kpop/qml/icons/markdown.svg", label: "", iconOnly: true },
+                        { icon: "qrc:/qt/qml/org/kde/kpop/qml/icons/count.svg", label: "", iconOnly: true },
+                        { icon: "", label: "Search", iconOnly: false }
                       ]
 
                       delegate: Button {
@@ -782,74 +1048,171 @@ ApplicationWindow {
           }
         }
 
-        // Section 3: Exclusions
-        ColumnLayout {
-          Layout.margins: 12
-          spacing: 12
+        // Section 3: Rules (Allow List + Exclusion List + Easy App Selector)
+        ScrollView {
+          clip: true
+          contentWidth: availableWidth
 
-          SettingsCard {
-            heading: "Excluded Applications"
-            Layout.fillHeight: true
+          ColumnLayout {
+            width: parent.width - 24
+            x: 12
+            y: 12
+            spacing: 12
 
-            Label {
-              Layout.fillWidth: true
-              wrapMode: Text.WordWrap
-              color: settingsWin.subtleTextColor
-              text: "Auto-popup is suppressed in windows matching these KWin resourceClass identifiers (global shortcut still works)."
-            }
-
-            RowLayout {
-              Layout.fillWidth: true
-              spacing: 8
+            SettingsCard {
+              heading: "App Selector"
 
               TextField {
-                id: newExcludeField
+                id: appSearchField
                 Layout.fillWidth: true
-                placeholderText: "e.g. org.kde.konsole or org.keepassxc.KeePassXC"
-                onAccepted: addExcludeBtn.clicked()
+                placeholderText: "Search installed apps or recently focused KWin windows…"
               }
 
-              Button {
-                id: addExcludeBtn
-                text: "Add"
-                icon.name: "list-add"
-                onClicked: {
-                  if (configManager.addExcludedWindowClass(newExcludeField.text)) {
-                    newExcludeField.text = ""
+              ListView {
+                Layout.fillWidth: true
+                implicitHeight: 160
+                clip: true
+                model: settingsWin.filteredApps(appSearchField.text)
+                spacing: 4
+
+                delegate: RowLayout {
+                  required property var modelData
+                  width: ListView.view.width
+                  spacing: 8
+
+                  Kirigami.Icon {
+                    source: modelData.icon
+                    implicitWidth: 18
+                    implicitHeight: 18
+                  }
+
+                  Label {
+                    Layout.fillWidth: true
+                    text: modelData.name + "  [" + modelData.resourceClass + "]"
+                    elide: Text.ElideRight
+                  }
+
+                  Label {
+                    text: modelData.source
+                    font.pointSize: 8
+                    color: settingsWin.subtleTextColor
+                  }
+
+                  Button {
+                    text: "+ Allow"
+                    onClicked: configManager.addAllowedWindowClass(modelData.resourceClass)
+                  }
+
+                  Button {
+                    text: "+ Exclude"
+                    onClicked: configManager.addExcludedWindowClass(modelData.resourceClass)
+                  }
+                }
+              }
+
+              RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+
+                TextField {
+                  id: manualClassField
+                  Layout.fillWidth: true
+                  placeholderText: "Or type a KWin resourceClass manually (e.g. org.kde.kate)"
+                }
+
+                Button {
+                  text: "+ Allow"
+                  onClicked: {
+                    if (configManager.addAllowedWindowClass(manualClassField.text)) {
+                      manualClassField.text = ""
+                    }
+                  }
+                }
+
+                Button {
+                  text: "+ Exclude"
+                  onClicked: {
+                    if (configManager.addExcludedWindowClass(manualClassField.text)) {
+                      manualClassField.text = ""
+                    }
                   }
                 }
               }
             }
 
-            ListView {
-              Layout.fillWidth: true
-              Layout.fillHeight: true
-              clip: true
-              model: configManager.excludedWindowClasses
-              spacing: 4
+            SettingsCard {
+              heading: "Allow List (Only Run in These Apps)"
 
-              delegate: RowLayout {
-                required property string modelData
-                width: ListView.view.width
-                spacing: 8
+              Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: settingsWin.subtleTextColor
+                font.pointSize: 8
+                text: configManager.allowedWindowClasses.length === 0
+                  ? "Empty — KPop currently runs in all apps except those in the Exclusion List."
+                  : "Active — KPop will ONLY auto-popup in the apps listed below (minus exclusions)."
+              }
 
-                Label {
+              Repeater {
+                model: configManager.allowedWindowClasses
+
+                delegate: RowLayout {
+                  required property string modelData
                   Layout.fillWidth: true
-                  text: modelData
-                }
+                  spacing: 8
 
-                Button {
-                  text: "Remove"
-                  icon.name: "list-remove"
-                  onClicked: configManager.removeExcludedWindowClass(modelData)
+                  Label {
+                    Layout.fillWidth: true
+                    text: modelData
+                  }
+
+                  Button {
+                    text: "Remove"
+                    icon.name: "list-remove"
+                    onClicked: configManager.removeAllowedWindowClass(modelData)
+                  }
                 }
               }
             }
+
+            SettingsCard {
+              heading: "Exclusion List (Never Run in These Apps)"
+
+              Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: settingsWin.subtleTextColor
+                font.pointSize: 8
+                text: "Auto-popup is always suppressed in these apps (global shortcut still works)."
+              }
+
+              Repeater {
+                model: configManager.excludedWindowClasses
+
+                delegate: RowLayout {
+                  required property string modelData
+                  Layout.fillWidth: true
+                  spacing: 8
+
+                  Label {
+                    Layout.fillWidth: true
+                    text: modelData
+                  }
+
+                  Button {
+                    text: "Remove"
+                    icon.name: "list-remove"
+                    onClicked: configManager.removeExcludedWindowClass(modelData)
+                  }
+                }
+              }
+            }
+
+            Item { implicitHeight: 12 }
           }
         }
       }
 
-      // Footer Divider + Bar
       Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 1
