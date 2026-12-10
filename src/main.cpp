@@ -1,10 +1,11 @@
 #include <QAction>
+#include <QApplication>
 #include <QDBusConnection>
-#include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QWindow>
 
 #include <KGlobalAccel>
 #include <LayerShellQt/Window>
@@ -13,6 +14,7 @@
 #include "ConfigManager.h"
 #include "EiKeyInjector.h"
 #include "SelectionMonitor.h"
+#include "TrayController.h"
 
 static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings &settings)
 {
@@ -36,7 +38,7 @@ static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings 
 
 int main(int argc, char *argv[])
 {
-  QGuiApplication app(argc, argv);
+  QApplication app(argc, argv);
   app.setApplicationName(QStringLiteral("kpop"));
   app.setApplicationDisplayName(QStringLiteral("KPop"));
   app.setOrganizationDomain(QStringLiteral("kde.org"));
@@ -52,6 +54,8 @@ int main(int argc, char *argv[])
     &monitor,
     &SelectionMonitor::recordObservedClipboard
   );
+
+  TrayController tray(&configManager, &monitor);
 
   // Register D-Bus object so the KWin 6 helper script can report cursorPos & active window class
   QDBusConnection bus = QDBusConnection::sessionBus();
@@ -76,8 +80,8 @@ int main(int argc, char *argv[])
   engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
   engine.rootContext()->setContextProperty(QStringLiteral("selectionMonitor"), &monitor);
   engine.rootContext()->setContextProperty(QStringLiteral("actionRunner"), &runner);
-  engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("PopBar"));
 
+  engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("PopBar"));
   if (engine.rootObjects().isEmpty()) {
     return -1;
   }
@@ -111,6 +115,27 @@ int main(int argc, char *argv[])
       }
     );
   }
+
+  // Load SettingsWindow as a normal desktop window (never attached to LayerShellQt)
+  QWindow *settingsWindow = nullptr;
+  auto showSettings = [&engine, &configManager, &settingsWindow]() {
+    configManager.refreshAutostartState();
+    if (!settingsWindow) {
+      const qsizetype beforeCount = engine.rootObjects().size();
+      engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("SettingsWindow"));
+      if (engine.rootObjects().size() > beforeCount) {
+        settingsWindow = qobject_cast<QWindow *>(engine.rootObjects().constLast());
+      }
+    }
+    if (settingsWindow) {
+      settingsWindow->show();
+      settingsWindow->raise();
+      settingsWindow->requestActivate();
+    }
+  };
+
+  QObject::connect(&tray, &TrayController::openSettingsRequested, &app, showSettings);
+  QObject::connect(&monitor, &SelectionMonitor::openSettingsRequested, &app, showSettings);
 
   return app.exec();
 }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
 
 Window {
   id: root
@@ -57,6 +58,10 @@ Window {
       NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
     }
 
+    HoverHandler {
+      onHoveredChanged: selectionMonitor.setHovered(hovered)
+    }
+
     RowLayout {
       id: buttonRow
       anchors.centerIn: parent
@@ -68,19 +73,44 @@ Window {
         delegate: Button {
           id: actionBtn
           required property var modelData
+          property bool isIconOnly: Boolean(modelData.iconOnly)
+
           text: modelData.label
           flat: true
           padding: 6
-          leftPadding: 10
-          rightPadding: 10
+          leftPadding: isIconOnly ? 8 : 10
+          rightPadding: isIconOnly ? 8 : 10
 
-          contentItem: Text {
-            text: actionBtn.text
-            font.pixelSize: 12
-            font.weight: Font.Medium
-            color: actionBtn.hovered ? "#FFFFFF" : root.textColor
-            verticalAlignment: Text.AlignVCenter
-            horizontalAlignment: Text.AlignHCenter
+          ToolTip.visible: actionBtn.hovered && isIconOnly
+          ToolTip.delay: 300
+          ToolTip.text: modelData.name
+
+          contentItem: Item {
+            implicitWidth: actionBtn.isIconOnly ? iconItem.implicitWidth : labelItem.implicitWidth
+            implicitHeight: Math.max(iconItem.implicitHeight, labelItem.implicitHeight)
+
+            Kirigami.Icon {
+              id: iconItem
+              anchors.centerIn: parent
+              visible: actionBtn.isIconOnly
+              source: modelData.iconName
+              isMask: true
+              color: actionBtn.hovered ? "#FFFFFF" : root.textColor
+              implicitWidth: 16
+              implicitHeight: 16
+            }
+
+            Text {
+              id: labelItem
+              anchors.centerIn: parent
+              visible: !actionBtn.isIconOnly
+              text: actionBtn.text
+              font.pixelSize: 12
+              font.weight: Font.Medium
+              color: actionBtn.hovered ? "#FFFFFF" : root.textColor
+              verticalAlignment: Text.AlignVCenter
+              horizontalAlignment: Text.AlignHCenter
+            }
           }
 
           background: Rectangle {

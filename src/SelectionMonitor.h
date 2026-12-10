@@ -42,11 +42,13 @@ public Q_SLOTS:
   void setHovered(bool hovered);
   void triggerManually();
   void dismiss();
+  void openSettings();
 
 Q_SIGNALS:
   void currentTextChanged();
   void visibleChanged();
   void popupRequested(const QString &text, int cursorX, int cursorY);
+  void openSettingsRequested();
 
 private Q_SLOTS:
   void onClipboardChanged(QClipboard::Mode mode);

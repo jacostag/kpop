@@ -264,6 +264,11 @@ void SelectionMonitor::dismiss()
   Q_EMIT visibleChanged();
 }
 
+void SelectionMonitor::openSettings()
+{
+  Q_EMIT openSettingsRequested();
+}
+
 bool SelectionMonitor::isExcludedWindow() const
 {
   return m_excludedClasses.contains(m_activeWindowClass, Qt::CaseInsensitive);
