@@ -87,10 +87,17 @@ configure_file(
   @ONLY
 )
 
+configure_file(
+  systemd/kpop.service.in
+  ${CMAKE_CURRENT_BINARY_DIR}/kpop.service
+  @ONLY
+)
+
 install(TARGETS kpop ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.kde.kpop.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES config/extensions.json DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY examples DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
-install(FILES systemd/kpop.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
+install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/kwin-kpop-cursor-bridge)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kpop.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

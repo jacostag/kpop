@@ -1,0 +1,31 @@
+# Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+pkgname=kpop-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="KDE Plasma 6 Wayland floating selection toolbar with libei paste-back (prebuilt binary)"
+arch=('x86_64')
+url="https://github.com/jacostag/kpop"
+license=('GPL-3.0-or-later')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'layer-shell-qt'
+  'kguiaddons'
+  'kglobalaccel'
+  'knotifications'
+  'kcoreaddons'
+  'kstatusnotifieritem'
+  'kirigami'
+  'qqc2-desktop-style'
+  'libei'
+  'wl-clipboard'
+)
+provides=('kpop')
+conflicts=('kpop')
+options=('!debug')
+source=("kpop-${pkgver}-linux-x86_64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cp -a "${srcdir}/usr" "${pkgdir}/usr"
+}

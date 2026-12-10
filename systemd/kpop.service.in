@@ -5,7 +5,7 @@ After=plasma-workspace.target
 
 [Service]
 Type=simple
-ExecStart=%h/.local/bin/kpop
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/kpop
 Restart=on-failure
 RestartSec=2
 Environment=QT_QPA_PLATFORM=wayland

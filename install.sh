@@ -65,7 +65,7 @@ qdbus6 org.kde.KWin /KWin reconfigure
 
 echo "==> [5/5] Enabling user systemd service"
 mkdir -p "${HOME}/.config/systemd/user"
-cp -f "systemd/${APP_BIN}.service" "${HOME}/.config/systemd/user/${APP_BIN}.service"
+cp -f "build/${APP_BIN}.service" "${HOME}/.config/systemd/user/${APP_BIN}.service"
 systemctl --user daemon-reload
 systemctl --user enable --now "${APP_BIN}.service"
 

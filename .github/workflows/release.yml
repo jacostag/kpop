@@ -1,0 +1,194 @@
+name: Linux Release Packages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packages
+  cancel-in-progress: false
+
+jobs:
+  arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Arch build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed \
+            base-devel cmake ninja extra-cmake-modules pkgconf \
+            qt6-base qt6-declarative layer-shell-qt \
+            kguiaddons kglobalaccel knotifications kcoreaddons \
+            kstatusnotifieritem kirigami qqc2-desktop-style libei wl-clipboard
+
+      - name: Build tarball, Arch source pkg, and Arch -bin pkg
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          mkdir -p out
+          printf '%s\n' "${VERSION}" > out/VERSION.txt
+
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+
+          mkdir -p stage
+          DESTDIR="${PWD}/stage" cmake --install build
+          tar -C stage -czf "out/kpop-${VERSION}-linux-x86_64.tar.gz" usr
+
+          useradd -m builder
+          mkdir -p /tmp/pkg-src/src /tmp/pkg-bin
+          cp -a . /tmp/pkg-src/src/kpop-src
+          rm -rf /tmp/pkg-src/src/kpop-src/build /tmp/pkg-src/src/kpop-src/stage /tmp/pkg-src/src/kpop-src/out
+          sed "s/^pkgver=.*/pkgver=${VERSION}/" packaging/arch/PKGBUILD > /tmp/pkg-src/PKGBUILD
+          chown -R builder:builder /tmp/pkg-src
+          su - builder -c "cd /tmp/pkg-src && makepkg -f -e --noconfirm"
+          cp /tmp/pkg-src/kpop-*.pkg.tar.zst out/
+
+          cp "out/kpop-${VERSION}-linux-x86_64.tar.gz" /tmp/pkg-bin/
+          sed "s/^pkgver=.*/pkgver=${VERSION}/" packaging/arch-bin/PKGBUILD > /tmp/pkg-bin/PKGBUILD
+          chown -R builder:builder /tmp/pkg-bin
+          su - builder -c "cd /tmp/pkg-bin && makepkg -f -d --noconfirm"
+          cp /tmp/pkg-bin/kpop-bin-*.pkg.tar.zst out/
+
+      - name: Upload Arch & tarball artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-packages
+          path: out/*
+
+  fedora:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:42
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Fedora build dependencies
+        run: |
+          dnf install -y \
+            gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config rpm-build \
+            qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
+            kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
+            kf6-kcoreaddons-devel kf6-kstatusnotifieritem-devel libei-devel
+
+      - name: Build Fedora RPM
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+
+          mkdir -p stage out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          DESTDIR="${PWD}/stage" cmake --install build
+
+          rpmbuild -bb packaging/fedora/kpop.spec \
+            --define "_topdir ${PWD}/rpmbuild" \
+            --define "pkg_version ${VERSION}" \
+            --define "staged_root ${PWD}/stage"
+          cp rpmbuild/RPMS/x86_64/kpop-*.rpm out/
+
+      - name: Upload Fedora RPM artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fedora-packages
+          path: out/*.rpm
+
+  debian:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:trixie
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install Debian Trixie build dependencies
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build extra-cmake-modules pkg-config dpkg-dev \
+            qt6-base-dev qt6-declarative-dev liblayershellqtinterface-dev \
+            libkf6guiaddons-dev libkf6globalaccel-dev libkf6notifications-dev \
+            libkf6coreaddons-dev libkf6statusnotifieritem-dev libkirigami-dev libei-dev
+
+      - name: Build Debian DEB
+        run: |
+          set -euo pipefail
+          VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX=/usr
+          cmake --build build --parallel
+
+          mkdir -p debpkg/DEBIAN out
+          DESTDIR="${PWD}/debpkg" cmake --install build
+
+          cat > debpkg/DEBIAN/control <<EOF
+          Package: kpop
+          Version: ${VERSION}
+          Section: kde
+          Priority: optional
+          Architecture: amd64
+          Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+          Depends: libqt6core6t64, libqt6gui6, libqt6widgets6, libqt6qml6, libqt6quick6, libqt6quickcontrols2-6, libqt6dbus6, liblayershellqtinterface6, libkf6coreaddons6, libkf6globalaccel6, libkf6guiaddons6, libkf6notifications6, libkf6statusnotifieritem6, qml6-module-org-kde-kirigami, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, libei1, wl-clipboard
+          Description: KDE Plasma 6 Wayland floating selection toolbar
+           Native C++20 / Qt 6 / KF6 / LayerShellQt floating selection toolbar for
+           KDE Plasma 6 on Wayland with persistent libei RemoteDesktop key injection.
+          EOF
+
+          dpkg-deb --build debpkg "out/kpop_${VERSION}_amd64.deb"
+
+      - name: Upload Debian DEB artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: debian-packages
+          path: out/*.deb
+
+  release:
+    needs: [arch, fedora, debian]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download all package artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: release-packages
+          merge-multiple: true
+
+      - name: Publish single versioned Latest GitHub Release
+        run: |
+          set -euo pipefail
+          VERSION=$(tr -d '[:space:]' < release-packages/VERSION.txt)
+          rm -f release-packages/VERSION.txt
+          TAG="v${VERSION}"
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            EXISTING=$(gh release view "${TAG}" --json assets --jq '.assets[].name')
+            for asset in ${EXISTING}; do
+              if [[ ! -f "release-packages/${asset}" ]]; then
+                gh release delete-asset "${TAG}" "${asset}" -y
+              fi
+            done
+            gh release upload "${TAG}" release-packages/* --clobber
+            gh release edit "${TAG}" --latest
+          else
+            gh release create "${TAG}" release-packages/* \
+              --target "${GITHUB_SHA}" \
+              --title "KPop ${TAG}" \
+              --notes "Automated multi-distro Linux release for KPop ${TAG} (Arch, Arch -bin, Fedora RPM, Debian/Ubuntu DEB, and Linux x86_64 tar.gz)." \
+              --latest
+          fi

@@ -1,0 +1,35 @@
+# Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+pkgname=kpop
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="KDE Plasma 6 Wayland floating selection toolbar with libei paste-back"
+arch=('x86_64')
+url="https://github.com/jacostag/kpop"
+license=('GPL-3.0-or-later')
+depends=(
+  'qt6-base'
+  'qt6-declarative'
+  'layer-shell-qt'
+  'kguiaddons'
+  'kglobalaccel'
+  'knotifications'
+  'kcoreaddons'
+  'kstatusnotifieritem'
+  'kirigami'
+  'qqc2-desktop-style'
+  'libei'
+  'wl-clipboard'
+)
+makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'pkgconf')
+options=('!debug')
+
+build() {
+  cmake -S "${srcdir}/kpop-src" -B "${srcdir}/build" -G Ninja \
+    -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr
+  cmake --build "${srcdir}/build" --parallel
+}
+
+package() {
+  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+}
