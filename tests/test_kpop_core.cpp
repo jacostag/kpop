@@ -442,6 +442,91 @@ private Q_SLOTS:
     QCOMPARE(reloaded.shortcutFallback(), QStringLiteral("Meta+Alt+K"));
     QCOMPARE(reloaded.triggerMode(), QStringLiteral("manual"));
   }
+
+  void detectsMouseShakeWithSensitivityCooldownAndRules()
+  {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cfgPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QVERIFY(QFile::copy(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json"), cfgPath));
+
+    ConfigManager cfg;
+    cfg.setWritableConfigPath(cfgPath);
+    QVERIFY(cfg.loadFromFile(cfgPath));
+
+    QVERIFY(cfg.saveGeneralSettings(true, 140, 2, 4000, 6500, true, cfg.searchEngineUrl(), QStringLiteral("shake")));
+    QVERIFY(cfg.saveShakeSettings(false, QStringLiteral("medium")));
+
+    SelectionMonitor monitor(&cfg);
+    monitor.setKlipperReader([]() { return QStringLiteral("shake test text"); });
+    monitor.updatePointerContext(500, 500, QStringLiteral("org.kde.kate"));
+    QVERIFY(monitor.isShakeEnabled());
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Selection));
+    QVERIFY(!monitor.acceptsTriggerMode(QClipboard::Clipboard));
+
+    // Straight line movement must NOT trigger shake
+    qint64 t = 10000;
+    for (int i = 0; i < 10; ++i) {
+      QVERIFY(!monitor.feedPointerSample(100 + i * 40, 200, t));
+      t += 20;
+    }
+
+    // Rapid back-and-forth shake (4+ reversals of 60px within 450ms) triggers
+    t = 20000;
+    bool triggered = false;
+    const int xs[] = {200, 260, 190, 260, 190, 260, 190};
+    for (int x : xs) {
+      if (monitor.feedPointerSample(x, 200, t)) {
+        triggered = true;
+      }
+      t += 40;
+    }
+    QVERIFY(triggered);
+    QVERIFY(monitor.visible());
+
+    // Immediate second shake within 800ms cooldown must NOT trigger
+    bool triggeredDuringCooldown = false;
+    for (int x : xs) {
+      if (monitor.feedPointerSample(x, 200, t)) {
+        triggeredDuringCooldown = true;
+      }
+      t += 40;
+    }
+    QVERIFY(!triggeredDuringCooldown);
+
+    // Excluded window suppresses shake even after cooldown
+    monitor.updatePointerContext(500, 500, QStringLiteral("org.kde.konsole"));
+    t += 1200;
+    bool triggeredInExcluded = false;
+    for (int x : xs) {
+      if (monitor.feedPointerSample(x, 200, t)) {
+        triggeredInExcluded = true;
+      }
+      t += 40;
+    }
+    QVERIFY(!triggeredInExcluded);
+
+    // Low sensitivity ignores small 22px swings that high sensitivity accepts
+    monitor.updatePointerContext(500, 500, QStringLiteral("org.kde.kate"));
+    QVERIFY(cfg.saveShakeSettings(true, QStringLiteral("low")));
+    t += 1200;
+    const int smallXs[] = {200, 222, 200, 222, 200, 222};
+    bool lowTriggered = false;
+    for (int x : smallXs) {
+      if (monitor.feedPointerSample(x, 200, t)) lowTriggered = true;
+      t += 40;
+    }
+    QVERIFY(!lowTriggered);
+
+    QVERIFY(cfg.saveShakeSettings(true, QStringLiteral("high")));
+    t += 1200;
+    bool highTriggered = false;
+    for (int x : smallXs) {
+      if (monitor.feedPointerSample(x, 200, t)) highTriggered = true;
+      t += 40;
+    }
+    QVERIFY(highTriggered);
+  }
 };
 
 QTEST_MAIN(TestKPopCore)
