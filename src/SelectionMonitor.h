@@ -33,11 +33,13 @@ public:
     bool allowDuplicate
   ) const;
   QString lastObservedClipboardKey() const { return m_lastObservedClipboardKey; }
+  bool isDismissTimerActive() const { return m_autoDismissTimer.isActive(); }
 
 public Q_SLOTS:
   // Invoked by kwin-helper/contents/code/main.js via callDBus
   void updatePointerContext(int x, int y, const QString &resourceClass);
   void recordObservedClipboard(const QString &text);
+  void setHovered(bool hovered);
   void triggerManually();
   void dismiss();
 
@@ -68,7 +70,9 @@ private:
   QStringList m_excludedClasses;
   bool m_autoPopupEnabled = true;
   bool m_klipperFallbackEnabled = true;
+  bool m_hovered = false;
   bool m_visible = false;
+  int m_dismissTimeoutMs = 6500;
   int m_minChars = 2;
   int m_maxChars = 4000;
 };

@@ -15,6 +15,31 @@
 #include <KNotification>
 #include <KSystemClipboard>
 
+namespace {
+QString resolveFreedesktopIconName(const QString &iconKey)
+{
+  if (iconKey == QStringLiteral("copy")) return QStringLiteral("edit-copy");
+  if (iconKey == QStringLiteral("scissors")) return QStringLiteral("edit-cut");
+  if (iconKey == QStringLiteral("clipboard-paste")) return QStringLiteral("edit-paste");
+  if (iconKey == QStringLiteral("search")) return QStringLiteral("edit-find");
+  if (iconKey == QStringLiteral("globe")) return QStringLiteral("internet-web-browser");
+  if (iconKey == QStringLiteral("mail")) return QStringLiteral("mail-message-new");
+  if (iconKey == QStringLiteral("palette")) return QStringLiteral("color-picker");
+  if (iconKey == QStringLiteral("folder")) return QStringLiteral("system-file-manager");
+  if (iconKey == QStringLiteral("arrow-up-a-z")) return QStringLiteral("format-text-uppercase");
+  if (iconKey == QStringLiteral("arrow-down-a-z")) return QStringLiteral("format-text-lowercase");
+  if (iconKey == QStringLiteral("type")) return QStringLiteral("format-text-capitalize");
+  if (iconKey == QStringLiteral("code")) return QStringLiteral("code-context");
+  if (iconKey == QStringLiteral("braces")) return QStringLiteral("application-json");
+  if (iconKey == QStringLiteral("hash")) return QStringLiteral("view-statistics");
+  if (iconKey == QStringLiteral("command")) return QStringLiteral("system-run");
+  if (iconKey == QStringLiteral("layers")) return QStringLiteral("klipper");
+  if (iconKey == QStringLiteral("link")) return QStringLiteral("insert-link");
+  if (iconKey == QStringLiteral("filter")) return QStringLiteral("view-filter");
+  return QStringLiteral("application-x-executable");
+}
+}
+
 ActionRunner::ActionRunner(
   ConfigManager *configManager,
   EiKeyInjector *keyInjector,
@@ -64,6 +89,8 @@ QVariantList ActionRunner::matchingActions(const QString &selectedText) const
     map.insert(QStringLiteral("name"), entry.name);
     map.insert(QStringLiteral("category"), entry.category);
     map.insert(QStringLiteral("iconKey"), entry.iconKey);
+    map.insert(QStringLiteral("iconName"), resolveFreedesktopIconName(entry.iconKey));
+    map.insert(QStringLiteral("iconOnly"), entry.iconOnly);
     result.append(map);
   }
   return result;

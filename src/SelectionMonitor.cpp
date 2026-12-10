@@ -70,9 +70,18 @@ void SelectionMonitor::applyConfig()
   m_klipperFallbackEnabled = s.klipperFallback;
   m_minChars = s.minChars;
   m_maxChars = s.maxChars;
+  m_dismissTimeoutMs = s.dismissTimeoutMs;
   m_excludedClasses = s.excludedWindowClasses;
   m_debounceTimer.setInterval(s.debounceMs);
-  m_autoDismissTimer.setInterval(s.dismissTimeoutMs);
+  if (m_dismissTimeoutMs > 0) {
+    m_autoDismissTimer.setInterval(m_dismissTimeoutMs);
+  } else {
+    m_autoDismissTimer.stop();
+  }
+  if (!m_autoPopupEnabled) {
+    m_debounceTimer.stop();
+    dismiss();
+  }
 }
 
 QString SelectionMonitor::makeClipboardKey(const QString &text)
@@ -122,6 +131,19 @@ void SelectionMonitor::recordObservedClipboard(const QString &text)
   const QString key = makeClipboardKey(text);
   if (!key.isEmpty()) {
     m_lastObservedClipboardKey = key;
+  }
+}
+
+void SelectionMonitor::setHovered(bool hovered)
+{
+  if (m_hovered == hovered) {
+    return;
+  }
+  m_hovered = hovered;
+  if (m_hovered) {
+    m_autoDismissTimer.stop();
+  } else if (m_visible && m_dismissTimeoutMs > 0) {
+    m_autoDismissTimer.start(m_dismissTimeoutMs);
   }
 }
 
@@ -201,7 +223,11 @@ void SelectionMonitor::evaluateSelection()
   Q_EMIT currentTextChanged();
   Q_EMIT visibleChanged();
   Q_EMIT popupRequested(m_currentText, m_lastCursorPos.x(), m_lastCursorPos.y());
-  m_autoDismissTimer.start();
+  if (m_dismissTimeoutMs > 0 && !m_hovered) {
+    m_autoDismissTimer.start(m_dismissTimeoutMs);
+  } else {
+    m_autoDismissTimer.stop();
+  }
 }
 
 void SelectionMonitor::triggerManually()
@@ -220,7 +246,11 @@ void SelectionMonitor::triggerManually()
   Q_EMIT currentTextChanged();
   Q_EMIT visibleChanged();
   Q_EMIT popupRequested(m_currentText, m_lastCursorPos.x(), m_lastCursorPos.y());
-  m_autoDismissTimer.start();
+  if (m_dismissTimeoutMs > 0 && !m_hovered) {
+    m_autoDismissTimer.start(m_dismissTimeoutMs);
+  } else {
+    m_autoDismissTimer.stop();
+  }
 }
 
 void SelectionMonitor::dismiss()
@@ -229,6 +259,7 @@ void SelectionMonitor::dismiss()
     return;
   }
   m_autoDismissTimer.stop();
+  m_hovered = false;
   m_visible = false;
   Q_EMIT visibleChanged();
 }
