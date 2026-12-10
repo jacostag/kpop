@@ -1,5 +1,7 @@
 #include "ConfigManager.h"
 
+#include <algorithm>
+
 #include <QColor>
 #include <QDir>
 #include <QFile>
@@ -8,10 +10,15 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
+#include <QSet>
 #include <QStandardPaths>
+#include <QTextStream>
 
 namespace {
+constexpr int kCurrentSchemaVersion = 2;
+
 int defaultSystemctlRunner(const QStringList &args)
 {
   QProcess proc;
@@ -20,6 +27,14 @@ int defaultSystemctlRunner(const QStringList &args)
     return -1;
   }
   return (proc.exitStatus() == QProcess::NormalExit) ? proc.exitCode() : -1;
+}
+
+bool isValidTriggerMode(const QString &mode)
+{
+  return mode == QStringLiteral("selection")
+    || mode == QStringLiteral("copy")
+    || mode == QStringLiteral("both")
+    || mode == QStringLiteral("manual");
 }
 }
 
@@ -49,7 +64,54 @@ bool ConfigManager::defaultIconOnlyForId(const QString &id)
 {
   return id == QStringLiteral("core-copy")
     || id == QStringLiteral("core-cut")
-    || id == QStringLiteral("core-paste");
+    || id == QStringLiteral("core-paste")
+    || id == QStringLiteral("tx-markdown")
+    || id == QStringLiteral("tx-count");
+}
+
+QList<ExtensionEntry> ConfigManager::defaultCustomExamples()
+{
+  return {
+    ExtensionEntry{
+      QStringLiteral("custom-arch-wiki"),
+      QStringLiteral("Arch Wiki Search"),
+      QStringLiteral("ArchWiki"),
+      QStringLiteral("custom"),
+      false,
+      false,
+      QStringLiteral("search"),
+      QString(),
+      QStringLiteral("url"),
+      QStringLiteral("https://wiki.archlinux.org/index.php?search={{QUERY}}"),
+      QStringLiteral("open"),
+    },
+    ExtensionEntry{
+      QStringLiteral("custom-sort-lines"),
+      QStringLiteral("Sort Unique Lines"),
+      QStringLiteral("Sort"),
+      QStringLiteral("custom"),
+      false,
+      false,
+      QStringLiteral("filter"),
+      QStringLiteral("[\\s\\S]*\\n[\\s\\S]*"),
+      QStringLiteral("shell"),
+      QStringLiteral("printf '%s\\n' \"$KPOP_TEXT\" | sort -u"),
+      QStringLiteral("replace"),
+    },
+    ExtensionEntry{
+      QStringLiteral("custom-base64-decode"),
+      QStringLiteral("Base64 Decode"),
+      QStringLiteral("B64 Dec"),
+      QStringLiteral("custom"),
+      false,
+      false,
+      QStringLiteral("code"),
+      QStringLiteral("^[A-Za-z0-9+/]{8,}={0,2}$"),
+      QStringLiteral("shell"),
+      QStringLiteral("printf '%s' \"$KPOP_TEXT\" | base64 -d"),
+      QStringLiteral("copy"),
+    },
+  };
 }
 
 QString ConfigManager::defaultUserConfigPath() const
@@ -111,6 +173,7 @@ bool ConfigManager::loadFromFile(const QString &filePath)
   }
 
   const QJsonObject root = doc.object();
+  const int schemaVersion = root.value(QStringLiteral("schemaVersion")).toInt(1);
   KPopSettings next;
 
   if (root.contains(QStringLiteral("appName"))) {
@@ -130,12 +193,17 @@ bool ConfigManager::loadFromFile(const QString &filePath)
   const QJsonObject trigger = root.value(QStringLiteral("trigger")).toObject();
   if (!trigger.isEmpty()) {
     next.autoPopupEnabled = trigger.value(QStringLiteral("autoPopupEnabled")).toBool(next.autoPopupEnabled);
+    const QString mode = trigger.value(QStringLiteral("triggerMode")).toString().trimmed();
+    if (isValidTriggerMode(mode)) {
+      next.triggerMode = mode;
+    }
     next.debounceMs = qBound(0, trigger.value(QStringLiteral("debounceMs")).toInt(next.debounceMs), 5000);
     next.minChars = qBound(1, trigger.value(QStringLiteral("minChars")).toInt(next.minChars), 1000);
     next.maxChars = qBound(next.minChars, trigger.value(QStringLiteral("maxChars")).toInt(next.maxChars), 100000);
     const int rawDismiss = trigger.value(QStringLiteral("dismissTimeoutMs")).toInt(next.dismissTimeoutMs);
     next.dismissTimeoutMs = (rawDismiss <= 0) ? 0 : qBound(500, rawDismiss, 60000);
     next.klipperFallback = trigger.value(QStringLiteral("klipperFallback")).toBool(next.klipperFallback);
+    next.shortcutEnabled = trigger.value(QStringLiteral("shortcutEnabled")).toBool(next.shortcutEnabled);
     const QString shortcut = trigger.value(QStringLiteral("shortcutFallback")).toString().trimmed();
     if (!shortcut.isEmpty()) {
       next.shortcutFallback = shortcut;
@@ -173,6 +241,19 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     }
   }
 
+  if (root.contains(QStringLiteral("allowedWindowClasses"))
+      && root.value(QStringLiteral("allowedWindowClasses")).isArray()) {
+    QStringList allowed;
+    const QJsonArray arr = root.value(QStringLiteral("allowedWindowClasses")).toArray();
+    for (const QJsonValue &val : arr) {
+      const QString cls = val.toString().trimmed();
+      if (!cls.isEmpty()) {
+        allowed.append(cls);
+      }
+    }
+    next.allowedWindowClasses = allowed;
+  }
+
   if (root.contains(QStringLiteral("excludedWindowClasses"))
       && root.value(QStringLiteral("excludedWindowClasses")).isArray()) {
     QStringList excluded;
@@ -187,11 +268,16 @@ bool ConfigManager::loadFromFile(const QString &filePath)
   }
 
   QList<ExtensionEntry> nextAll;
+  QSet<QString> seenIds;
   const QJsonArray actionsArr = root.value(QStringLiteral("actions")).toArray();
   for (const QJsonValue &val : actionsArr) {
     const QJsonObject obj = val.toObject();
+    const QString id = obj.value(QStringLiteral("id")).toString();
+    if (id.isEmpty() || id == QStringLiteral("custom-klipper")) {
+      continue;
+    }
     ExtensionEntry entry;
-    entry.id = obj.value(QStringLiteral("id")).toString();
+    entry.id = id;
     entry.name = obj.value(QStringLiteral("name")).toString();
     entry.shortLabel = obj.value(QStringLiteral("shortLabel")).toString();
     entry.category = obj.value(QStringLiteral("category")).toString();
@@ -199,13 +285,26 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     entry.iconOnly = obj.contains(QStringLiteral("iconOnly"))
       ? obj.value(QStringLiteral("iconOnly")).toBool(false)
       : defaultIconOnlyForId(entry.id);
+    // Migrate v1 configs so tx-markdown and tx-count adopt the new icon-only defaults once
+    if (schemaVersion < 2
+        && (entry.id == QStringLiteral("tx-markdown") || entry.id == QStringLiteral("tx-count"))) {
+      entry.iconOnly = true;
+    }
     entry.iconKey = obj.value(QStringLiteral("iconKey")).toString();
     entry.matchRegex = obj.value(QStringLiteral("matchRegex")).toString();
     entry.executionKind = obj.value(QStringLiteral("executionKind")).toString();
     entry.payload = obj.value(QStringLiteral("payload")).toString();
     entry.outputBehavior = obj.value(QStringLiteral("outputBehavior")).toString();
-    if (!entry.id.isEmpty()) {
-      nextAll.append(entry);
+    seenIds.insert(entry.id);
+    nextAll.append(entry);
+  }
+
+  // On v1 -> v2 migration, append the 3 prefilled disabled custom examples if missing
+  if (schemaVersion < 2 && nextAll.size() > 1) {
+    for (const ExtensionEntry &ex : defaultCustomExamples()) {
+      if (!seenIds.contains(ex.id)) {
+        nextAll.append(ex);
+      }
     }
   }
 
@@ -241,9 +340,102 @@ QVariantList ConfigManager::allActionsModel() const
     m.insert(QStringLiteral("iconOnly"), entry.iconOnly);
     m.insert(QStringLiteral("iconKey"), entry.iconKey);
     m.insert(QStringLiteral("executionKind"), entry.executionKind);
+    m.insert(QStringLiteral("payload"), entry.payload);
     list.append(m);
   }
   return list;
+}
+
+QVariantList ConfigManager::scanInstalledApps()
+{
+  QStringList dirs = {
+    QStringLiteral("/usr/share/applications"),
+    QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation),
+  };
+  dirs.removeDuplicates();
+
+  QVariantList results;
+  QSet<QString> seenClasses;
+
+  for (const QString &dirPath : dirs) {
+    QDir dir(dirPath);
+    if (!dir.exists()) {
+      continue;
+    }
+    const QFileInfoList files = dir.entryInfoList(
+      {QStringLiteral("*.desktop")},
+      QDir::Files | QDir::Readable
+    );
+    for (const QFileInfo &fi : files) {
+      QFile f(fi.absoluteFilePath());
+      if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        continue;
+      }
+      QTextStream in(&f);
+      bool inDesktopEntry = false;
+      bool noDisplay = false;
+      QString name;
+      QString icon;
+      QString wmClass;
+
+      while (!in.atEnd()) {
+        const QString line = in.readLine().trimmed();
+        if (line.startsWith(QLatin1Char('['))) {
+          inDesktopEntry = (line == QStringLiteral("[Desktop Entry]"));
+          continue;
+        }
+        if (!inDesktopEntry || line.isEmpty() || line.startsWith(QLatin1Char('#'))) {
+          continue;
+        }
+        if (line.startsWith(QStringLiteral("NoDisplay=true"))
+            || line.startsWith(QStringLiteral("Hidden=true"))) {
+          noDisplay = true;
+          break;
+        }
+        if (name.isEmpty() && line.startsWith(QStringLiteral("Name="))) {
+          name = line.mid(5).trimmed();
+        } else if (icon.isEmpty() && line.startsWith(QStringLiteral("Icon="))) {
+          icon = line.mid(5).trimmed();
+        } else if (wmClass.isEmpty() && line.startsWith(QStringLiteral("StartupWMClass="))) {
+          wmClass = line.mid(15).trimmed();
+        }
+      }
+
+      if (noDisplay || name.isEmpty()) {
+        continue;
+      }
+
+      const QString resourceClass = wmClass.isEmpty() ? fi.completeBaseName() : wmClass;
+      const QString key = resourceClass.toLower();
+      if (seenClasses.contains(key)) {
+        continue;
+      }
+      seenClasses.insert(key);
+
+      QVariantMap item;
+      item.insert(QStringLiteral("name"), name);
+      item.insert(QStringLiteral("icon"), icon.isEmpty() ? QStringLiteral("application-x-executable") : icon);
+      item.insert(QStringLiteral("resourceClass"), resourceClass);
+      results.append(item);
+    }
+  }
+
+  std::sort(results.begin(), results.end(), [](const QVariant &a, const QVariant &b) {
+    return a.toMap().value(QStringLiteral("name")).toString().compare(
+      b.toMap().value(QStringLiteral("name")).toString(),
+      Qt::CaseInsensitive
+    ) < 0;
+  });
+  return results;
+}
+
+QVariantList ConfigManager::installedAppsModel() const
+{
+  if (!m_installedAppsScanned) {
+    m_installedAppsCache = scanInstalledApps();
+    m_installedAppsScanned = true;
+  }
+  return m_installedAppsCache;
 }
 
 bool ConfigManager::save()
@@ -256,9 +448,11 @@ bool ConfigManager::save()
 
   QJsonObject trigger;
   trigger.insert(QStringLiteral("autoPopupEnabled"), m_settings.autoPopupEnabled);
+  trigger.insert(QStringLiteral("triggerMode"), m_settings.triggerMode);
   trigger.insert(QStringLiteral("debounceMs"), m_settings.debounceMs);
   trigger.insert(QStringLiteral("minChars"), m_settings.minChars);
   trigger.insert(QStringLiteral("maxChars"), m_settings.maxChars);
+  trigger.insert(QStringLiteral("shortcutEnabled"), m_settings.shortcutEnabled);
   trigger.insert(QStringLiteral("shortcutFallback"), m_settings.shortcutFallback);
   trigger.insert(QStringLiteral("dismissTimeoutMs"), m_settings.dismissTimeoutMs);
   trigger.insert(QStringLiteral("klipperFallback"), m_settings.klipperFallback);
@@ -275,6 +469,11 @@ bool ConfigManager::save()
   wayland.insert(QStringLiteral("popupTheme"), m_settings.popupTheme);
   wayland.insert(QStringLiteral("customColors"), customColors);
   wayland.insert(QStringLiteral("pasteBackend"), m_settings.pasteBackend);
+
+  QJsonArray allowed;
+  for (const QString &cls : m_settings.allowedWindowClasses) {
+    allowed.append(cls);
+  }
 
   QJsonArray excluded;
   for (const QString &cls : m_settings.excludedWindowClasses) {
@@ -299,11 +498,12 @@ bool ConfigManager::save()
   }
 
   QJsonObject root;
-  root.insert(QStringLiteral("schemaVersion"), 1);
+  root.insert(QStringLiteral("schemaVersion"), kCurrentSchemaVersion);
   root.insert(QStringLiteral("appName"), m_settings.appName);
   root.insert(QStringLiteral("searchEngineUrl"), m_settings.searchEngineUrl);
   root.insert(QStringLiteral("trigger"), trigger);
   root.insert(QStringLiteral("wayland"), wayland);
+  root.insert(QStringLiteral("allowedWindowClasses"), allowed);
   root.insert(QStringLiteral("excludedWindowClasses"), excluded);
   root.insert(QStringLiteral("actions"), actions);
 
@@ -340,10 +540,14 @@ bool ConfigManager::saveGeneralSettings(
   int maxChars,
   int dismissTimeoutMs,
   bool klipperFallback,
-  const QString &searchEngineUrl
+  const QString &searchEngineUrl,
+  const QString &triggerMode
 )
 {
   m_settings.autoPopupEnabled = autoPopup;
+  if (isValidTriggerMode(triggerMode)) {
+    m_settings.triggerMode = triggerMode;
+  }
   m_settings.debounceMs = qBound(0, debounceMs, 5000);
   m_settings.minChars = qBound(1, minChars, 1000);
   m_settings.maxChars = qBound(m_settings.minChars, maxChars, 100000);
@@ -352,6 +556,16 @@ bool ConfigManager::saveGeneralSettings(
   const QString trimmedUrl = searchEngineUrl.trimmed();
   if (!trimmedUrl.isEmpty()) {
     m_settings.searchEngineUrl = trimmedUrl;
+  }
+  return save();
+}
+
+bool ConfigManager::saveShortcutSettings(bool enabled, const QString &sequence)
+{
+  m_settings.shortcutEnabled = enabled;
+  const QString trimmed = sequence.trimmed();
+  if (!trimmed.isEmpty()) {
+    m_settings.shortcutFallback = trimmed;
   }
   return save();
 }
@@ -444,6 +658,26 @@ bool ConfigManager::removeExcludedWindowClass(const QString &windowClass)
   return save();
 }
 
+bool ConfigManager::addAllowedWindowClass(const QString &windowClass)
+{
+  const QString trimmed = windowClass.trimmed();
+  if (trimmed.isEmpty() || m_settings.allowedWindowClasses.contains(trimmed, Qt::CaseInsensitive)) {
+    return false;
+  }
+  m_settings.allowedWindowClasses.append(trimmed);
+  return save();
+}
+
+bool ConfigManager::removeAllowedWindowClass(const QString &windowClass)
+{
+  const qsizetype before = m_settings.allowedWindowClasses.size();
+  m_settings.allowedWindowClasses.removeAll(windowClass);
+  if (m_settings.allowedWindowClasses.size() == before) {
+    return false;
+  }
+  return save();
+}
+
 bool ConfigManager::setActionEnabled(const QString &actionId, bool enabled)
 {
   for (ExtensionEntry &entry : m_allExtensions) {
@@ -507,6 +741,83 @@ bool ConfigManager::moveAction(const QString &actionId, int delta)
   m_allExtensions.swapItemsAt(idx, targetIdx);
   rebuildEnabledList();
   return save();
+}
+
+bool ConfigManager::addCustomAction(
+  const QString &name,
+  const QString &shortLabel,
+  const QString &executionKind,
+  const QString &payload,
+  const QString &matchRegex,
+  const QString &outputBehavior,
+  bool iconOnly
+)
+{
+  const QString trimmedName = name.trimmed();
+  const QString trimmedPayload = payload.trimmed();
+  if (trimmedName.isEmpty() || trimmedPayload.isEmpty()) {
+    return false;
+  }
+
+  QString slug = trimmedName.toLower();
+  slug.replace(QRegularExpression(QStringLiteral("[^a-z0-9]+")), QStringLiteral("-"));
+  slug.remove(QRegularExpression(QStringLiteral("^-+|-+$")));
+  if (slug.isEmpty()) {
+    slug = QStringLiteral("action");
+  }
+
+  QString baseId = QStringLiteral("custom-") + slug;
+  QString id = baseId;
+  int suffix = 2;
+  auto exists = [this](const QString &candidate) {
+    for (const ExtensionEntry &e : m_allExtensions) {
+      if (e.id == candidate) return true;
+    }
+    return false;
+  };
+  while (exists(id)) {
+    id = QStringLiteral("%1-%2").arg(baseId).arg(suffix++);
+  }
+
+  ExtensionEntry entry;
+  entry.id = id;
+  entry.name = trimmedName;
+  entry.shortLabel = shortLabel.trimmed().isEmpty() ? trimmedName : shortLabel.trimmed();
+  entry.category = QStringLiteral("custom");
+  entry.enabled = true;
+  entry.iconOnly = iconOnly;
+  entry.iconKey = (executionKind == QStringLiteral("url"))
+    ? QStringLiteral("globe")
+    : (executionKind == QStringLiteral("krunner"))
+    ? QStringLiteral("command")
+    : QStringLiteral("command");
+  entry.matchRegex = matchRegex.trimmed();
+  entry.executionKind = (executionKind == QStringLiteral("url") || executionKind == QStringLiteral("krunner"))
+    ? executionKind
+    : QStringLiteral("shell");
+  entry.payload = trimmedPayload;
+  entry.outputBehavior = (outputBehavior == QStringLiteral("replace")
+                          || outputBehavior == QStringLiteral("notify")
+                          || outputBehavior == QStringLiteral("open"))
+    ? outputBehavior
+    : QStringLiteral("copy");
+
+  m_allExtensions.append(entry);
+  rebuildEnabledList();
+  return save();
+}
+
+bool ConfigManager::removeCustomAction(const QString &actionId)
+{
+  for (qsizetype i = 0; i < m_allExtensions.size(); ++i) {
+    if (m_allExtensions.at(i).id == actionId
+        && m_allExtensions.at(i).category == QStringLiteral("custom")) {
+      m_allExtensions.removeAt(i);
+      rebuildEnabledList();
+      return save();
+    }
+  }
+  return false;
 }
 
 void ConfigManager::refreshAutostartState()

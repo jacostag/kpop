@@ -26,9 +26,11 @@ struct ExtensionEntry {
 struct KPopSettings {
   QString appName = QStringLiteral("KPop");
   bool autoPopupEnabled = true;
+  QString triggerMode = QStringLiteral("selection");
   int debounceMs = 140;
   int minChars = 2;
   int maxChars = 4000;
+  bool shortcutEnabled = true;
   QString shortcutFallback = QStringLiteral("Meta+Shift+Space");
   int dismissTimeoutMs = 6500;
   bool klipperFallback = true;
@@ -41,6 +43,7 @@ struct KPopSettings {
   QString customHoverColor = QStringLiteral("#1D99F3");
   QString pasteBackend = QStringLiteral("libei");
   QString searchEngineUrl = QStringLiteral("https://duckduckgo.com/?q={{QUERY}}");
+  QStringList allowedWindowClasses;
   QStringList excludedWindowClasses = {
     QStringLiteral("org.keepassxc.KeePassXC"),
     QStringLiteral("org.kde.konsole"),
@@ -52,11 +55,13 @@ class ConfigManager : public QObject
 {
   Q_OBJECT
   Q_PROPERTY(bool autoPopupEnabled READ autoPopupEnabled NOTIFY configReloaded)
+  Q_PROPERTY(QString triggerMode READ triggerMode NOTIFY configReloaded)
   Q_PROPERTY(int debounceMs READ debounceMs NOTIFY configReloaded)
   Q_PROPERTY(int minChars READ minChars NOTIFY configReloaded)
   Q_PROPERTY(int maxChars READ maxChars NOTIFY configReloaded)
   Q_PROPERTY(int dismissTimeoutMs READ dismissTimeoutMs NOTIFY configReloaded)
   Q_PROPERTY(bool klipperFallback READ klipperFallback NOTIFY configReloaded)
+  Q_PROPERTY(bool shortcutEnabled READ shortcutEnabled NOTIFY configReloaded)
   Q_PROPERTY(QString shortcutFallback READ shortcutFallback NOTIFY configReloaded)
   Q_PROPERTY(QString popupTheme READ popupTheme NOTIFY configReloaded)
   Q_PROPERTY(QString customBgColor READ customBgColor NOTIFY configReloaded)
@@ -67,8 +72,10 @@ class ConfigManager : public QObject
   Q_PROPERTY(int cursorOffsetY READ cursorOffsetY NOTIFY configReloaded)
   Q_PROPERTY(QString pasteBackend READ pasteBackend NOTIFY configReloaded)
   Q_PROPERTY(QString searchEngineUrl READ searchEngineUrl NOTIFY configReloaded)
+  Q_PROPERTY(QStringList allowedWindowClasses READ allowedWindowClasses NOTIFY configReloaded)
   Q_PROPERTY(QStringList excludedWindowClasses READ excludedWindowClasses NOTIFY configReloaded)
   Q_PROPERTY(QVariantList allActionsModel READ allActionsModel NOTIFY configReloaded)
+  Q_PROPERTY(QVariantList installedAppsModel READ installedAppsModel CONSTANT)
   Q_PROPERTY(QString activeConfigPath READ activeConfigPath NOTIFY configReloaded)
   Q_PROPERTY(bool autostartEnabled READ autostartEnabled NOTIFY autostartChanged)
 
@@ -80,11 +87,13 @@ public:
   const QList<ExtensionEntry> &allExtensions() const { return m_allExtensions; }
 
   bool autoPopupEnabled() const { return m_settings.autoPopupEnabled; }
+  QString triggerMode() const { return m_settings.triggerMode; }
   int debounceMs() const { return m_settings.debounceMs; }
   int minChars() const { return m_settings.minChars; }
   int maxChars() const { return m_settings.maxChars; }
   int dismissTimeoutMs() const { return m_settings.dismissTimeoutMs; }
   bool klipperFallback() const { return m_settings.klipperFallback; }
+  bool shortcutEnabled() const { return m_settings.shortcutEnabled; }
   QString shortcutFallback() const { return m_settings.shortcutFallback; }
   QString popupTheme() const { return m_settings.popupTheme; }
   QString customBgColor() const { return m_settings.customBgColor; }
@@ -95,8 +104,10 @@ public:
   int cursorOffsetY() const { return m_settings.cursorOffsetY; }
   QString pasteBackend() const { return m_settings.pasteBackend; }
   QString searchEngineUrl() const { return m_settings.searchEngineUrl; }
+  QStringList allowedWindowClasses() const { return m_settings.allowedWindowClasses; }
   QStringList excludedWindowClasses() const { return m_settings.excludedWindowClasses; }
   QVariantList allActionsModel() const;
+  QVariantList installedAppsModel() const;
   QString activeConfigPath() const { return m_activeConfigPath; }
   bool autostartEnabled() const { return m_autostartEnabled; }
 
@@ -114,8 +125,10 @@ public:
     int maxChars,
     int dismissTimeoutMs,
     bool klipperFallback,
-    const QString &searchEngineUrl
+    const QString &searchEngineUrl,
+    const QString &triggerMode = QString()
   );
+  Q_INVOKABLE bool saveShortcutSettings(bool enabled, const QString &sequence);
   Q_INVOKABLE bool saveWaylandSettings(
     const QString &layerLevel,
     int cursorOffsetY,
@@ -132,9 +145,21 @@ public:
   Q_INVOKABLE bool setExcludedWindowClasses(const QStringList &classes);
   Q_INVOKABLE bool addExcludedWindowClass(const QString &windowClass);
   Q_INVOKABLE bool removeExcludedWindowClass(const QString &windowClass);
+  Q_INVOKABLE bool addAllowedWindowClass(const QString &windowClass);
+  Q_INVOKABLE bool removeAllowedWindowClass(const QString &windowClass);
   Q_INVOKABLE bool setActionEnabled(const QString &actionId, bool enabled);
   Q_INVOKABLE bool setActionIconOnly(const QString &actionId, bool iconOnly);
   Q_INVOKABLE bool moveAction(const QString &actionId, int delta);
+  Q_INVOKABLE bool addCustomAction(
+    const QString &name,
+    const QString &shortLabel,
+    const QString &executionKind,
+    const QString &payload,
+    const QString &matchRegex,
+    const QString &outputBehavior,
+    bool iconOnly
+  );
+  Q_INVOKABLE bool removeCustomAction(const QString &actionId);
   Q_INVOKABLE bool setAutostartEnabled(bool enabled);
   Q_INVOKABLE void refreshAutostartState();
 
@@ -144,6 +169,8 @@ Q_SIGNALS:
 
 private:
   static bool defaultIconOnlyForId(const QString &id);
+  static QList<ExtensionEntry> defaultCustomExamples();
+  static QVariantList scanInstalledApps();
   void rebuildEnabledList();
   void updateWatcher(const QString &filePath);
   QString defaultUserConfigPath() const;
@@ -152,6 +179,8 @@ private:
   KPopSettings m_settings;
   QList<ExtensionEntry> m_allExtensions;
   QList<ExtensionEntry> m_enabledExtensions;
+  mutable QVariantList m_installedAppsCache;
+  mutable bool m_installedAppsScanned = false;
   QString m_activeConfigPath;
   QString m_writableConfigPath;
   bool m_autostartEnabled = false;
