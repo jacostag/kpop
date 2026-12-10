@@ -329,9 +329,9 @@ ApplicationWindow {
 
         Repeater {
           model: [
-            { title: "General & Trigger", icon: "configure" },
+            { title: "General", icon: "configure" },
             { title: "Actions", icon: "view-list-icons" },
-            { title: "Appearance & Wayland", icon: "preferences-desktop-color" },
+            { title: "Appearance", icon: "preferences-desktop-color" },
             { title: "Rules", icon: "view-filter" }
           ]
 
@@ -791,7 +791,7 @@ ApplicationWindow {
             spacing: 12
 
             SettingsCard {
-              heading: "Popup Bar & Wayland Layer"
+              heading: "Popup Bar"
 
               GridLayout {
                 Layout.fillWidth: true
