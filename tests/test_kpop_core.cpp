@@ -208,6 +208,114 @@ private Q_SLOTS:
       QString()
     );
   }
+
+  void exposesIconOnlyDefaultsAndPersistsSettings()
+  {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cfgPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QVERIFY(QFile::copy(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json"), cfgPath));
+
+    ConfigManager cfg;
+    cfg.setWritableConfigPath(cfgPath);
+    QVERIFY(cfg.loadFromFile(cfgPath));
+
+    ActionRunner runner(&cfg);
+    const QVariantList matched = runner.matchingActions(QStringLiteral("hello world"));
+    bool sawCopy = false;
+    bool sawCut = false;
+    bool sawPaste = false;
+    bool sawSearch = false;
+    for (const QVariant &v : matched) {
+      const QVariantMap m = v.toMap();
+      const QString id = m.value(QStringLiteral("id")).toString();
+      if (id == QStringLiteral("core-copy")) {
+        sawCopy = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), true);
+        QCOMPARE(m.value(QStringLiteral("iconName")).toString(), QStringLiteral("edit-copy"));
+      } else if (id == QStringLiteral("core-cut")) {
+        sawCut = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), true);
+        QCOMPARE(m.value(QStringLiteral("iconName")).toString(), QStringLiteral("edit-cut"));
+      } else if (id == QStringLiteral("core-paste")) {
+        sawPaste = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), true);
+        QCOMPARE(m.value(QStringLiteral("iconName")).toString(), QStringLiteral("edit-paste"));
+      } else if (id == QStringLiteral("core-search")) {
+        sawSearch = true;
+        QCOMPARE(m.value(QStringLiteral("iconOnly")).toBool(), false);
+      }
+    }
+    QVERIFY(sawCopy && sawCut && sawPaste && sawSearch);
+
+    // Toggle action enabled/iconOnly, reorder within category, save dismissTimeoutMs = 0
+    QVERIFY(cfg.setActionEnabled(QStringLiteral("core-search"), false));
+    QVERIFY(cfg.setActionIconOnly(QStringLiteral("core-copy"), false));
+    QVERIFY(cfg.moveAction(QStringLiteral("core-cut"), -1));
+    QVERIFY(cfg.saveGeneralSettings(true, 120, 2, 3000, 0, true, QStringLiteral("https://kagi.com/search?q={{QUERY}}")));
+    QVERIFY(cfg.addExcludedWindowClass(QStringLiteral("Alacritty")));
+    QVERIFY(cfg.removeExcludedWindowClass(QStringLiteral("org.kde.konsole")));
+
+    // Reload into a fresh ConfigManager and verify persistence
+    ConfigManager reloaded;
+    QVERIFY(reloaded.loadFromFile(cfgPath));
+    QCOMPARE(reloaded.dismissTimeoutMs(), 0);
+    QCOMPARE(reloaded.debounceMs(), 120);
+    QCOMPARE(reloaded.searchEngineUrl(), QStringLiteral("https://kagi.com/search?q={{QUERY}}"));
+    QVERIFY(reloaded.excludedWindowClasses().contains(QStringLiteral("Alacritty")));
+    QVERIFY(!reloaded.excludedWindowClasses().contains(QStringLiteral("org.kde.konsole")));
+    QCOMPARE(reloaded.allExtensions().first().id, QStringLiteral("core-cut"));
+    for (const ExtensionEntry &e : reloaded.allExtensions()) {
+      if (e.id == QStringLiteral("core-search")) QCOMPARE(e.enabled, false);
+      if (e.id == QStringLiteral("core-copy")) QCOMPARE(e.iconOnly, false);
+    }
+  }
+
+  void pausesDismissTimerOnHoverAndHandlesAutostart()
+  {
+    QTemporaryDir tmp;
+    QVERIFY(tmp.isValid());
+    const QString cfgPath = tmp.filePath(QStringLiteral("extensions.json"));
+    QVERIFY(QFile::copy(QStringLiteral(KPOP_SOURCE_DIR "/config/extensions.json"), cfgPath));
+
+    ConfigManager cfg;
+    cfg.setWritableConfigPath(cfgPath);
+    QVERIFY(cfg.loadFromFile(cfgPath));
+
+    // Verify autostart toggle via injected systemctl runner
+    bool enabledState = false;
+    cfg.setSystemctlRunner([&enabledState](const QStringList &args) {
+      if (args.contains(QStringLiteral("is-enabled"))) return enabledState ? 0 : 1;
+      if (args.contains(QStringLiteral("enable"))) { enabledState = true; return 0; }
+      if (args.contains(QStringLiteral("disable"))) { enabledState = false; return 0; }
+      return 1;
+    });
+    QCOMPARE(cfg.autostartEnabled(), false);
+    QVERIFY(cfg.setAutostartEnabled(true));
+    QCOMPARE(cfg.autostartEnabled(), true);
+    QVERIFY(cfg.setAutostartEnabled(false));
+    QCOMPARE(cfg.autostartEnabled(), false);
+
+    // Verify hover pause & dismissTimeoutMs = 0
+    SelectionMonitor monitor(&cfg);
+    monitor.setKlipperReader([]() { return QStringLiteral("hover test text"); });
+    monitor.triggerManually();
+    QVERIFY(monitor.visible());
+    QVERIFY(monitor.isDismissTimerActive());
+
+    monitor.setHovered(true);
+    QVERIFY(!monitor.isDismissTimerActive());
+
+    monitor.setHovered(false);
+    QVERIFY(monitor.isDismissTimerActive());
+
+    // Setting dismissTimeoutMs = 0 disables auto-dismiss timer
+    QVERIFY(cfg.saveGeneralSettings(true, 140, 2, 4000, 0, true, cfg.searchEngineUrl()));
+    QVERIFY(!monitor.isDismissTimerActive());
+    monitor.setHovered(true);
+    monitor.setHovered(false);
+    QVERIFY(!monitor.isDismissTimerActive());
+  }
 };
 
 QTEST_MAIN(TestKPopCore)
