@@ -87,7 +87,7 @@
       "category": "custom",
       "enabled": true,
       "iconKey": "folder",
-      "matchRegex": "^(~|\\/)([\\w.-]+\\/?)+$",
+      "matchRegex": "^(~\\/|\\/)([\\w.-]+\\/?)+$",
       "executionKind": "shell",
       "payload": "kate \"$KPOP_TEXT\" >/dev/null 2>&1 &",
       "outputBehavior": "open"

@@ -113,7 +113,7 @@
       "category": "detector",
       "enabled": true,
       "iconKey": "folder",
-      "matchRegex": "^(~|\\/)([\\w.-]+\\/?)+$",
+      "matchRegex": "^(~\\/|\\/)([\\w.-]+\\/?)+$",
       "executionKind": "detector_path",
       "payload": "dolphin --select \"{{TEXT}}\"",
       "outputBehavior": "open"
