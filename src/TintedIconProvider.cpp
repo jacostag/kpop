@@ -11,10 +11,18 @@ TintedIconProvider::TintedIconProvider()
 
 QImage TintedIconProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize)
 {
-  // Expected format: "<iconName>/<rrggbb>" (e.g. "markdown/eff0f1")
+  // Supported formats:
+  //   "<bundledName>/<rrggbb>"        -> :/qt/qml/org/kde/kpop/qml/icons/<bundledName>.svg
+  //   "theme/<iconName>/<rrggbb>"     -> QIcon::fromTheme(<iconName>)
   const QStringList parts = id.split(QLatin1Char('/'), Qt::SkipEmptyParts);
-  const QString iconName = parts.isEmpty() ? QString() : parts.at(0);
-  const QString colorStr = parts.size() >= 2 ? (QLatin1Char('#') + parts.at(1)) : QStringLiteral("#EFF0F1");
+  const bool fromTheme = (parts.size() >= 2 && parts.at(0) == QStringLiteral("theme"));
+  const QString iconName = fromTheme
+    ? parts.at(1)
+    : (parts.isEmpty() ? QString() : parts.at(0));
+  const int colorIdx = fromTheme ? 2 : 1;
+  const QString colorStr = (parts.size() > colorIdx)
+    ? (QLatin1Char('#') + parts.at(colorIdx))
+    : QStringLiteral("#EFF0F1");
 
   const int w = requestedSize.width() > 0 ? requestedSize.width() : 32;
   const int h = requestedSize.height() > 0 ? requestedSize.height() : 32;
@@ -24,11 +32,14 @@ QImage TintedIconProvider::requestImage(const QString &id, QSize *size, const QS
   }
 
   if (iconName.isEmpty()) {
-    return QImage(targetSize, QImage::Format_ARGB32_Premultiplied);
+    QImage empty(targetSize, QImage::Format_ARGB32_Premultiplied);
+    empty.fill(Qt::transparent);
+    return empty;
   }
 
-  const QString resPath = QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/%1.svg").arg(iconName);
-  const QIcon icon(resPath);
+  const QIcon icon = fromTheme
+    ? QIcon::fromTheme(iconName)
+    : QIcon(QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/%1.svg").arg(iconName));
   QImage img = icon.pixmap(targetSize).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
   if (img.isNull()) {
     QImage empty(targetSize, QImage::Format_ARGB32_Premultiplied);

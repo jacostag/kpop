@@ -7,6 +7,7 @@
 #include <kconfig_version.h>
 
 #include <QColor>
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
@@ -17,7 +18,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
@@ -27,16 +27,6 @@
 
 namespace {
 constexpr int kCurrentSchemaVersion = 4;
-
-int defaultSystemctlRunner(const QStringList &args)
-{
-  QProcess proc;
-  proc.start(QStringLiteral("systemctl"), args);
-  if (!proc.waitForFinished(3000)) {
-    return -1;
-  }
-  return (proc.exitStatus() == QProcess::NormalExit) ? proc.exitCode() : -1;
-}
 
 bool isValidTriggerMode(const QString &mode)
 {
@@ -55,7 +45,7 @@ bool isValidShakeSensitivity(const QString &sens)
 }
 }
 
-ConfigManager::ConfigManager(QObject *parent)
+ConfigManager::ConfigManager(bool syncKWinOnInit, QObject *parent)
   : QObject(parent)
 {
   connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
@@ -72,7 +62,9 @@ ConfigManager::ConfigManager(QObject *parent)
   });
 
   reload();
-  syncKWinBridgeConfig(true);
+  if (syncKWinOnInit) {
+    syncKWinBridgeConfig(true);
+  }
   refreshAutostartState();
 }
 
@@ -1239,8 +1231,6 @@ bool ConfigManager::addCustomAction(
   entry.iconOnly = iconOnly;
   entry.iconKey = (executionKind == QStringLiteral("url"))
     ? QStringLiteral("globe")
-    : (executionKind == QStringLiteral("krunner"))
-    ? QStringLiteral("command")
     : QStringLiteral("command");
   entry.matchRegex = matchRegex.trimmed();
   entry.executionKind = (executionKind == QStringLiteral("url") || executionKind == QStringLiteral("krunner"))
@@ -1343,11 +1333,28 @@ bool ConfigManager::openCustomActionsFolder()
   return QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
 }
 
+QString ConfigManager::autostartFilePath() const
+{
+  return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+    + QStringLiteral("/autostart/org.kde.kpop.desktop");
+}
+
 void ConfigManager::refreshAutostartState()
 {
-  const bool next = defaultSystemctlRunner(
-    {QStringLiteral("--user"), QStringLiteral("is-enabled"), QStringLiteral("kpop.service")}
-  ) == 0;
+  bool next = false;
+  QFile file(autostartFilePath());
+  if (file.exists() && file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+    next = true;
+    QTextStream in(&file);
+    while (!in.atEnd()) {
+      const QString line = in.readLine().trimmed();
+      if (line.compare(QStringLiteral("Hidden=true"), Qt::CaseInsensitive) == 0
+          || line.compare(QStringLiteral("X-GNOME-Autostart-enabled=false"), Qt::CaseInsensitive) == 0) {
+        next = false;
+        break;
+      }
+    }
+  }
   if (m_autostartEnabled != next) {
     m_autostartEnabled = next;
     Q_EMIT autostartChanged();
@@ -1356,11 +1363,43 @@ void ConfigManager::refreshAutostartState()
 
 bool ConfigManager::setAutostartEnabled(bool enabled)
 {
-  const QString action = enabled ? QStringLiteral("enable") : QStringLiteral("disable");
-  const int code = defaultSystemctlRunner({QStringLiteral("--user"), action, QStringLiteral("kpop.service")});
-  if (code != 0) {
-    return false;
+  const QString path = autostartFilePath();
+  if (enabled) {
+    const QFileInfo fi(path);
+    if (!QDir().mkpath(fi.absolutePath())) {
+      return false;
+    }
+    QString execPath = QCoreApplication::applicationFilePath();
+    if (execPath.isEmpty()) {
+      execPath = QStringLiteral("kpop");
+    }
+    QSaveFile out(path);
+    if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+      return false;
+    }
+    const QString content = QStringLiteral(
+      "[Desktop Entry]\n"
+      "Type=Application\n"
+      "Name=KPop\n"
+      "GenericName=Wayland Selection Bar\n"
+      "Comment=Floating selection toolbar for KDE Plasma 6 Wayland\n"
+      "Exec=%1\n"
+      "Icon=org.kde.kpop\n"
+      "Terminal=false\n"
+      "Categories=Utility;KDE;\n"
+      "StartupNotify=false\n"
+      "X-GNOME-Autostart-enabled=true\n"
+    ).arg(execPath);
+    out.write(content.toUtf8());
+    if (!out.commit()) {
+      return false;
+    }
+  } else {
+    if (QFile::exists(path) && !QFile::remove(path)) {
+      return false;
+    }
   }
+
   if (m_autostartEnabled != enabled) {
     m_autostartEnabled = enabled;
     Q_EMIT autostartChanged();

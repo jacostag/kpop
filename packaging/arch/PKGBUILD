@@ -14,12 +14,10 @@ depends=(
   'kglobalaccel'
   'knotifications'
   'kconfig'
-  'kcoreaddons'
   'kstatusnotifieritem'
   'kirigami'
   'qqc2-desktop-style'
   'libei'
-  'wl-clipboard'
 )
 makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'pkgconf')
 options=('!debug')

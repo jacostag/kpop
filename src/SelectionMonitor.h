@@ -23,7 +23,6 @@ public:
 
   QString currentText() const { return m_currentText; }
   bool visible() const { return m_visible; }
-  QStringList recentWindowClasses() const { return m_recentWindowClasses; }
   bool isExcludedWindow() const;
   bool isWindowAllowed() const;
   bool acceptsSelectionText(const QString &text) const;
@@ -39,6 +38,7 @@ public Q_SLOTS:
   void triggerManually();
   void dismiss();
   void openSettings();
+  QStringList recentWindowClasses() const { return m_recentWindowClasses; }
 
 Q_SIGNALS:
   void currentTextChanged();

@@ -15,12 +15,10 @@ Requires:       kf6-kguiaddons
 Requires:       kf6-kglobalaccel
 Requires:       kf6-knotifications
 Requires:       kf6-kconfig
-Requires:       kf6-kcoreaddons
 Requires:       kf6-kstatusnotifieritem
 Requires:       kf6-kirigami
 Requires:       kf6-qqc2-desktop-style
 Requires:       libei
-Requires:       wl-clipboard
 
 %description
 Native C++20 / Qt 6 / KF6 / LayerShellQt floating selection toolbar for
@@ -36,4 +34,3 @@ cp -a %{staged_root}/* %{buildroot}/
 /usr/share/icons/hicolor/scalable/apps/org.kde.kpop.svg
 /usr/share/kpop/
 /usr/share/kwin/scripts/kwin-kpop-cursor-bridge/
-/usr/lib/systemd/user/kpop.service

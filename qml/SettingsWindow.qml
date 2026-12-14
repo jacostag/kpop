@@ -81,10 +81,8 @@ Kirigami.ApplicationWindow {
     addActionDialog.open()
   }
 
-  onClosing: function(close) {
-    close.accepted = false
+  onClosing: {
     settingsWin.recordingShortcut = false
-    settingsWin.hide()
   }
 
   function actionsForCategory(cat) {
@@ -103,7 +101,9 @@ Kirigami.ApplicationWindow {
     const out = []
     const seen = {}
 
-    const recent = selectionMonitor.recentWindowClasses
+    const recent = (typeof recentWindowClasses !== "undefined" && recentWindowClasses)
+      ? recentWindowClasses
+      : []
     for (let i = 0; i < recent.length; ++i) {
       const cls = recent[i]
       const key = cls.toLowerCase()
@@ -346,29 +346,6 @@ Kirigami.ApplicationWindow {
     }
   }
 
-  component SettingsFooter: QQC2.ToolBar {
-    position: QQC2.ToolBar.Footer
-
-    contentItem: RowLayout {
-      spacing: Kirigami.Units.largeSpacing
-
-      QQC2.Label {
-        Layout.fillWidth: true
-        Layout.leftMargin: Kirigami.Units.smallSpacing
-        text: "Config: " + configManager.activeConfigPath
-        color: Kirigami.Theme.disabledTextColor
-        font: Kirigami.Theme.smallFont
-        elide: Text.ElideMiddle
-      }
-
-      QQC2.Button {
-        text: "Close"
-        icon.name: "dialog-close"
-        onClicked: settingsWin.hide()
-      }
-    }
-  }
-
   pageStack.initialPage: generalPageComponent
 
   // Section 0: General
@@ -378,7 +355,6 @@ Kirigami.ApplicationWindow {
     Kirigami.ScrollablePage {
       id: generalPage
       title: "General"
-      footer: SettingsFooter {}
 
       function saveGeneral() {
         configManager.saveGeneralSettings(
@@ -452,7 +428,7 @@ Kirigami.ApplicationWindow {
         QQC2.Switch {
           id: autostartSwitch
           Kirigami.FormData.label: "Autostart:"
-          text: "Start KPop on Plasma login (systemd --user)"
+          text: "Start KPop automatically on Plasma login"
           checked: configManager.autostartEnabled
           onToggled: configManager.setAutostartEnabled(checked)
         }
@@ -649,6 +625,54 @@ Kirigami.ApplicationWindow {
             }
           }
         }
+
+        Kirigami.Separator {
+          Kirigami.FormData.isSection: true
+          Kirigami.FormData.label: "Updates"
+        }
+
+        QQC2.Label {
+          Kirigami.FormData.label: "Installed version:"
+          text: "v" + updateChecker.currentVersion
+        }
+
+        RowLayout {
+          Kirigami.FormData.label: "GitHub releases:"
+          spacing: Kirigami.Units.smallSpacing
+
+          QQC2.Button {
+            text: updateChecker.checking ? "Checking…" : "Check for Updates"
+            icon.name: "view-refresh"
+            enabled: !updateChecker.checking
+            onClicked: updateChecker.checkForUpdates()
+          }
+
+          QQC2.Button {
+            visible: updateChecker.status === "update-available"
+            highlighted: true
+            text: "Open Release Page"
+            icon.name: "internet-web-browser"
+            onClicked: updateChecker.openReleasePage()
+          }
+
+          QQC2.BusyIndicator {
+            running: updateChecker.checking
+            visible: updateChecker.checking
+            implicitWidth: Kirigami.Units.iconSizes.smallMedium
+            implicitHeight: Kirigami.Units.iconSizes.smallMedium
+          }
+        }
+
+        Kirigami.InlineMessage {
+          Layout.fillWidth: true
+          visible: updateChecker.status !== "idle" && updateChecker.message.length > 0
+          type: updateChecker.status === "update-available"
+            ? Kirigami.MessageType.Positive
+            : updateChecker.status === "error"
+            ? Kirigami.MessageType.Error
+            : Kirigami.MessageType.Information
+          text: updateChecker.message
+        }
       }
     }
   }
@@ -660,7 +684,6 @@ Kirigami.ApplicationWindow {
     Kirigami.ScrollablePage {
       id: actionsPage
       title: "Actions"
-      footer: SettingsFooter {}
 
       actions: [
         Kirigami.Action {
@@ -783,7 +806,6 @@ Kirigami.ApplicationWindow {
     Kirigami.ScrollablePage {
       id: appearancePage
       title: "Appearance"
-      footer: SettingsFooter {}
 
       actions: [
         Kirigami.Action {
@@ -1178,7 +1200,6 @@ Kirigami.ApplicationWindow {
     Kirigami.ScrollablePage {
       id: rulesPage
       title: "Rules"
-      footer: SettingsFooter {}
 
       ColumnLayout {
         spacing: Kirigami.Units.largeSpacing

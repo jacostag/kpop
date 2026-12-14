@@ -5,6 +5,7 @@ set -euo pipefail
 APP_BIN="kpop"
 PREFIX="${HOME}/.local"
 CONFIG_DIR="${HOME}/.config/${APP_BIN}"
+AUTOSTART_DIR="${HOME}/.config/autostart"
 KWIN_SCRIPT_ID="kwin-${APP_BIN}-cursor-bridge"
 
 PACKAGES=(
@@ -18,10 +19,10 @@ PACKAGES=(
   kguiaddons
   kglobalaccel
   knotifications
-  kcoreaddons
+  kconfig
   kstatusnotifieritem
+  kirigami
   qqc2-desktop-style
-  wl-clipboard
   libei
 )
 
@@ -45,16 +46,12 @@ cmake -B build -G Ninja \
 cmake --build build --parallel
 cmake --install build
 
-echo "==> [3/5] Installing user configuration & examples"
-mkdir -p "${CONFIG_DIR}/examples"
+echo "==> [3/5] Installing user configuration"
+mkdir -p "${CONFIG_DIR}"
 if [[ ! -f "${CONFIG_DIR}/extensions.json" ]]; then
   cp -f config/extensions.json "${CONFIG_DIR}/extensions.json"
 else
   echo "    Keeping existing ${CONFIG_DIR}/extensions.json (reference copy at ${PREFIX}/share/kpop/extensions.json)"
-fi
-cp -rf examples/* "${CONFIG_DIR}/examples/"
-if compgen -G "${CONFIG_DIR}/examples/scripts/*.sh" > /dev/null; then
-  chmod +x "${CONFIG_DIR}/examples/scripts/"*.sh
 fi
 
 echo "==> [4/5] Installing & enabling Plasma 6 KWin cursor bridge"
@@ -63,13 +60,15 @@ kpackagetool6 --type=KWin/Script -u kwin-helper 2>/dev/null || \
 kwriteconfig6 --file kwinrc --group Plugins --key "${KWIN_SCRIPT_ID}Enabled" true
 qdbus6 org.kde.KWin /KWin reconfigure
 
-echo "==> [5/5] Enabling user systemd service"
-mkdir -p "${HOME}/.config/systemd/user"
-cp -f "build/${APP_BIN}.service" "${HOME}/.config/systemd/user/${APP_BIN}.service"
-systemctl --user daemon-reload
-systemctl --user enable --now "${APP_BIN}.service"
+echo "==> [5/5] Enabling XDG autostart and launching KPop"
+systemctl --user disable --now "${APP_BIN}.service" 2>/dev/null || true
+rm -f "${HOME}/.config/systemd/user/${APP_BIN}.service"
+mkdir -p "${AUTOSTART_DIR}"
+cp -f "build/org.kde.${APP_BIN}.desktop" "${AUTOSTART_DIR}/org.kde.${APP_BIN}.desktop"
+pkill -x "${APP_BIN}" 2>/dev/null || true
+nohup "${PREFIX}/bin/${APP_BIN}" >/dev/null 2>&1 &
 
 echo ""
 echo "KPop is installed and running on Plasma 6 Wayland."
 echo "Highlight text in any non-excluded window or press Meta+Shift+Space to summon the bar."
-echo "Customize settings & actions in: ${CONFIG_DIR}/extensions.json (reloads automatically on save)."
+echo "Custom actions are stored per file under: ${CONFIG_DIR}/actions/ (hot-reloaded automatically)."

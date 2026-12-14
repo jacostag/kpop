@@ -19,7 +19,6 @@ public:
     Paste,
     Cut,
   };
-  Q_ENUM(ShortcutKind)
 
   explicit EiKeyInjector(QObject *parent = nullptr);
   ~EiKeyInjector() override;

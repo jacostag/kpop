@@ -1,7 +1,5 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
-import org.kde.kirigami as Kirigami
 
 Window {
   id: root
@@ -47,13 +45,15 @@ Window {
     return r + g + b
   }
 
-  function isBundledIcon(name) {
-    return typeof name === "string" && name.indexOf("kpop:") === 0
-  }
-
-  function bundledIconUrl(name, c) {
-    const key = name.indexOf("kpop:") === 0 ? name.slice(5) : name
-    return "image://kpop-icon/" + key + "/" + tintHex(c)
+  function iconUrl(name, c) {
+    if (typeof name !== "string" || name.length === 0) {
+      return ""
+    }
+    const hex = tintHex(c)
+    if (name.indexOf("kpop:") === 0) {
+      return "image://kpop-icon/" + name.slice(5) + "/" + hex
+    }
+    return "image://kpop-icon/theme/" + name + "/" + hex
   }
 
   property var activeActions: selectionMonitor.visible
@@ -148,84 +148,75 @@ Window {
       Repeater {
         model: root.activeActions
 
-        delegate: Button {
+        delegate: Rectangle {
           id: actionBtn
           required property var modelData
           property bool isCountAction: modelData.executionKind === "word_count"
           property bool showingInlineCount: isCountAction && root.inlineCountText.length > 0
           property bool isIconOnly: Boolean(modelData.iconOnly) && !showingInlineCount
+          property bool hovered: actionHover.hovered
 
-          text: showingInlineCount ? root.inlineCountText : modelData.label
-          flat: true
-          padding: 6
-          leftPadding: isIconOnly ? 8 : 10
-          rightPadding: isIconOnly ? 8 : 10
+          radius: 7
+          color: hovered ? root.hoverColor : "transparent"
+          implicitWidth: (isIconOnly ? 16 : labelItem.implicitWidth) + (isIconOnly ? 16 : 20)
+          implicitHeight: Math.max(16, labelItem.implicitHeight) + 12
 
-          onHoveredChanged: {
-            if (hovered && isIconOnly) {
-              const pt = actionBtn.mapToItem(root.contentItem, actionBtn.width / 2, 0)
-              root.hoveredCenterX = pt.x
-              root.hoveredLabel = modelData.name
-            } else if (!hovered && root.hoveredLabel === modelData.name) {
-              root.hoveredLabel = ""
+          HoverHandler {
+            id: actionHover
+            cursorShape: Qt.PointingHandCursor
+            onHoveredChanged: {
+              if (hovered && actionBtn.isIconOnly) {
+                const pt = actionBtn.mapToItem(root.contentItem, actionBtn.width / 2, 0)
+                root.hoveredCenterX = pt.x
+                root.hoveredLabel = actionBtn.modelData.name
+              } else if (!hovered && root.hoveredLabel === actionBtn.modelData.name) {
+                root.hoveredLabel = ""
+              }
             }
           }
 
-          contentItem: Item {
-            implicitWidth: actionBtn.isIconOnly ? 16 : labelItem.implicitWidth
-            implicitHeight: Math.max(16, labelItem.implicitHeight)
-
-            Kirigami.Icon {
-              id: iconItem
-              anchors.centerIn: parent
-              visible: actionBtn.isIconOnly && !root.isBundledIcon(modelData.iconName)
-              source: root.isBundledIcon(modelData.iconName) ? "" : modelData.iconName
-              isMask: true
-              color: actionBtn.hovered ? "#FFFFFF" : root.textColor
-              implicitWidth: 16
-              implicitHeight: 16
-            }
-
-            Image {
-              id: bundledIconItem
-              anchors.centerIn: parent
-              visible: actionBtn.isIconOnly && root.isBundledIcon(modelData.iconName)
-              source: root.isBundledIcon(modelData.iconName)
-                ? root.bundledIconUrl(modelData.iconName, actionBtn.hovered ? Qt.color("#FFFFFF") : root.textColor)
-                : ""
-              width: 16
-              height: 16
-              sourceSize.width: 32
-              sourceSize.height: 32
-              smooth: true
-            }
-
-            Text {
-              id: labelItem
-              anchors.centerIn: parent
-              visible: !actionBtn.isIconOnly
-              text: actionBtn.text
-              font.pixelSize: 12
-              font.weight: Font.Medium
-              color: actionBtn.hovered ? "#FFFFFF" : root.textColor
-              verticalAlignment: Text.AlignVCenter
-              horizontalAlignment: Text.AlignHCenter
+          TapHandler {
+            onTapped: {
+              if (actionBtn.isCountAction) {
+                root.inlineCountText = actionRunner.executeAction(
+                  actionBtn.modelData.id,
+                  selectionMonitor.currentText
+                )
+                root.hoveredLabel = ""
+              } else {
+                actionRunner.executeAction(actionBtn.modelData.id, selectionMonitor.currentText)
+                selectionMonitor.dismiss()
+              }
             }
           }
 
-          background: Rectangle {
-            radius: 7
-            color: actionBtn.hovered ? root.hoverColor : "transparent"
+          Image {
+            id: actionIcon
+            anchors.centerIn: parent
+            visible: actionBtn.isIconOnly
+            source: actionBtn.isIconOnly
+              ? root.iconUrl(
+                  actionBtn.modelData.iconName,
+                  actionBtn.hovered ? Qt.color("#FFFFFF") : root.textColor
+                )
+              : ""
+            width: 16
+            height: 16
+            sourceSize.width: 32
+            sourceSize.height: 32
+            smooth: true
           }
 
-          onClicked: {
-            if (actionBtn.isCountAction) {
-              root.inlineCountText = actionRunner.executeAction(modelData.id, selectionMonitor.currentText)
-              root.hoveredLabel = ""
-            } else {
-              actionRunner.executeAction(modelData.id, selectionMonitor.currentText)
-              selectionMonitor.dismiss()
-            }
+          Text {
+            id: labelItem
+            anchors.centerIn: parent
+            visible: !actionBtn.isIconOnly
+            text: actionBtn.showingInlineCount ? root.inlineCountText : actionBtn.modelData.label
+            font.pixelSize: 12
+            font.weight: Font.Medium
+            color: actionBtn.hovered ? "#FFFFFF" : root.textColor
+            verticalAlignment: Text.AlignVCenter
+            horizontalAlignment: Text.AlignHCenter
           }
         }
       }
@@ -239,47 +230,45 @@ Window {
         opacity: 0.7
       }
 
-      Button {
+      Rectangle {
         id: settingsDotsBtn
-        flat: true
-        padding: 6
-        leftPadding: 6
-        rightPadding: 6
+        property bool hovered: dotsHover.hovered
 
-        onHoveredChanged: {
-          if (hovered) {
-            const pt = settingsDotsBtn.mapToItem(root.contentItem, settingsDotsBtn.width / 2, 0)
-            root.hoveredCenterX = pt.x
-            root.hoveredLabel = "Settings"
-          } else if (root.hoveredLabel === "Settings") {
-            root.hoveredLabel = ""
+        radius: 7
+        color: hovered ? root.hoverColor : "transparent"
+        implicitWidth: 28
+        implicitHeight: 28
+
+        HoverHandler {
+          id: dotsHover
+          cursorShape: Qt.PointingHandCursor
+          onHoveredChanged: {
+            if (hovered) {
+              const pt = settingsDotsBtn.mapToItem(root.contentItem, settingsDotsBtn.width / 2, 0)
+              root.hoveredCenterX = pt.x
+              root.hoveredLabel = "Settings"
+            } else if (root.hoveredLabel === "Settings") {
+              root.hoveredLabel = ""
+            }
           }
         }
 
-        contentItem: Item {
-          implicitWidth: 16
-          implicitHeight: 16
-
-          Image {
-            id: dotsIcon
-            anchors.centerIn: parent
-            source: root.bundledIconUrl("dots-vertical", settingsDotsBtn.hovered ? Qt.color("#FFFFFF") : root.textColor)
-            width: 16
-            height: 16
-            sourceSize.width: 32
-            sourceSize.height: 32
-            smooth: true
+        TapHandler {
+          onTapped: {
+            selectionMonitor.dismiss()
+            selectionMonitor.openSettings()
           }
         }
 
-        background: Rectangle {
-          radius: 7
-          color: settingsDotsBtn.hovered ? root.hoverColor : "transparent"
-        }
-
-        onClicked: {
-          selectionMonitor.dismiss()
-          selectionMonitor.openSettings()
+        Image {
+          id: dotsIcon
+          anchors.centerIn: parent
+          source: root.iconUrl("kpop:dots-vertical", settingsDotsBtn.hovered ? Qt.color("#FFFFFF") : root.textColor)
+          width: 16
+          height: 16
+          sourceSize.width: 32
+          sourceSize.height: 32
+          smooth: true
         }
       }
     }

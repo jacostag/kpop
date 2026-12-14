@@ -22,8 +22,8 @@ jobs:
           pacman -Syu --noconfirm --needed \
             base-devel cmake ninja extra-cmake-modules pkgconf \
             qt6-base qt6-declarative layer-shell-qt \
-            kguiaddons kglobalaccel knotifications kconfig kcoreaddons \
-            kstatusnotifieritem kirigami qqc2-desktop-style libei wl-clipboard
+            kguiaddons kglobalaccel knotifications kconfig \
+            kstatusnotifieritem kirigami qqc2-desktop-style libei
 
       - name: Build and run CTest smoke test
         run: |

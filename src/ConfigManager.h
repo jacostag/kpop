@@ -80,12 +80,11 @@ class ConfigManager : public QObject
   Q_PROPERTY(QStringList excludedWindowClasses READ excludedWindowClasses NOTIFY configReloaded)
   Q_PROPERTY(QVariantList allActionsModel READ allActionsModel NOTIFY configReloaded)
   Q_PROPERTY(QVariantList installedAppsModel READ installedAppsModel CONSTANT)
-  Q_PROPERTY(QString activeConfigPath READ activeConfigPath NOTIFY configReloaded)
   Q_PROPERTY(QString customActionsDir READ customActionsDir NOTIFY configReloaded)
   Q_PROPERTY(bool autostartEnabled READ autostartEnabled NOTIFY autostartChanged)
 
 public:
-  explicit ConfigManager(QObject *parent = nullptr);
+  explicit ConfigManager(bool syncKWinOnInit = true, QObject *parent = nullptr);
 
   const KPopSettings &settings() const { return m_settings; }
   const QList<ExtensionEntry> &extensions() const { return m_enabledExtensions; }
@@ -114,7 +113,6 @@ public:
   QStringList excludedWindowClasses() const { return m_settings.excludedWindowClasses; }
   QVariantList allActionsModel() const;
   QVariantList installedAppsModel() const;
-  QString activeConfigPath() const { return m_activeConfigPath; }
   QString customActionsDir() const { return defaultUserActionsDir(); }
   bool autostartEnabled() const { return m_autostartEnabled; }
 
@@ -201,6 +199,7 @@ private:
   void syncKWinBridgeConfig(bool forceReloadScript = false) const;
   QString defaultUserConfigPath() const;
   QString defaultUserActionsDir() const;
+  QString autostartFilePath() const;
   QStringList systemActionsDirs(const QString &configFilePath) const;
   QString resolveConfigPath() const;
   bool writeCustomActionFile(ExtensionEntry &entry);

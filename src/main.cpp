@@ -4,10 +4,11 @@
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusInterface>
-#include <QDebug>
+#include <QDBusReply>
 #include <QDir>
 #include <QFile>
 #include <QIcon>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -25,8 +26,37 @@
 #include "SelectionMonitor.h"
 #include "TintedIconProvider.h"
 #include "TrayController.h"
+#include "UpdateChecker.h"
 
-static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings &settings)
+namespace {
+class SettingsBridge : public QObject
+{
+  Q_OBJECT
+  Q_CLASSINFO("D-Bus Interface", "org.kde.kpop.Settings")
+
+public:
+  explicit SettingsBridge(QWindow *window, QObject *parent = nullptr)
+    : QObject(parent)
+    , m_window(window)
+  {
+  }
+
+public Q_SLOTS:
+  void raiseWindow()
+  {
+    if (!m_window) {
+      return;
+    }
+    m_window->show();
+    m_window->raise();
+    m_window->requestActivate();
+  }
+
+private:
+  QWindow *m_window = nullptr;
+};
+
+void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings &settings)
 {
   if (!layerWin) {
     return;
@@ -46,8 +76,109 @@ static void applyLayerConfig(LayerShellQt::Window *layerWin, const KPopSettings 
   layerWin->setExclusiveZone(-1);
 }
 
-static int runSmokeTest(QApplication &app)
+void launchSettingsProcess()
 {
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (bus.isConnected()) {
+    QDBusInterface existing(
+      QStringLiteral("org.kde.kpop.Settings"),
+      QStringLiteral("/Settings"),
+      QStringLiteral("org.kde.kpop.Settings"),
+      bus
+    );
+    if (existing.isValid()) {
+      existing.call(QStringLiteral("raiseWindow"));
+      return;
+    }
+  }
+  QProcess::startDetached(
+    QCoreApplication::applicationFilePath(),
+    {QStringLiteral("--settings")}
+  );
+}
+
+QStringList fetchDaemonRecentWindowClasses()
+{
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    return {};
+  }
+  QDBusInterface daemon(
+    QStringLiteral("org.kde.kpop"),
+    QStringLiteral("/KPop"),
+    QStringLiteral("org.kde.kpop.Daemon"),
+    bus
+  );
+  if (!daemon.isValid()) {
+    return {};
+  }
+  daemon.setTimeout(300);
+  const QDBusReply<QStringList> reply = daemon.call(QStringLiteral("recentWindowClasses"));
+  return reply.isValid() ? reply.value() : QStringList{};
+}
+
+int runSettingsProcess(QApplication &app)
+{
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (bus.isConnected() && !bus.registerService(QStringLiteral("org.kde.kpop.Settings"))) {
+    QDBusInterface existing(
+      QStringLiteral("org.kde.kpop.Settings"),
+      QStringLiteral("/Settings"),
+      QStringLiteral("org.kde.kpop.Settings"),
+      bus
+    );
+    if (existing.isValid()) {
+      existing.call(QStringLiteral("raiseWindow"));
+    }
+    return 0;
+  }
+
+  if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+  }
+  app.setQuitOnLastWindowClosed(true);
+
+  ConfigManager configManager(false);
+  UpdateChecker updateChecker;
+  const QStringList recentClasses = fetchDaemonRecentWindowClasses();
+
+  QQmlApplicationEngine engine;
+  engine.addImageProvider(QStringLiteral("kpop-icon"), new TintedIconProvider());
+  engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
+  engine.rootContext()->setContextProperty(QStringLiteral("updateChecker"), &updateChecker);
+  engine.rootContext()->setContextProperty(QStringLiteral("recentWindowClasses"), recentClasses);
+
+  engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("SettingsWindow"));
+  if (engine.rootObjects().isEmpty()) {
+    return -1;
+  }
+
+  auto *settingsWindow = qobject_cast<QWindow *>(engine.rootObjects().constFirst());
+  if (!settingsWindow) {
+    return -1;
+  }
+
+  SettingsBridge bridge(settingsWindow);
+  if (bus.isConnected()) {
+    bus.registerObject(
+      QStringLiteral("/Settings"),
+      &bridge,
+      QDBusConnection::ExportAllSlots
+    );
+  }
+
+  settingsWindow->show();
+  settingsWindow->raise();
+  settingsWindow->requestActivate();
+  return app.exec();
+}
+
+int runSmokeTest(QApplication &app)
+{
+  if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
+    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
+  }
+
   auto fail = [](const char *msg) {
     qCritical("kpop smoke-test FAILED: %s", msg);
     return 1;
@@ -59,7 +190,7 @@ static int runSmokeTest(QApplication &app)
   }
   qputenv("XDG_CONFIG_HOME", tmpDir.path().toUtf8());
 
-  ConfigManager configManager;
+  ConfigManager configManager(false);
   const QString testCfg = qEnvironmentVariable("KPOP_TEST_CONFIG");
   if (!testCfg.isEmpty() && QFile::exists(testCfg)) {
     if (!configManager.loadFromFile(testCfg)) {
@@ -68,6 +199,32 @@ static int runSmokeTest(QApplication &app)
   }
   if (configManager.extensions().isEmpty()) {
     return fail("No extensions loaded");
+  }
+
+  // Test XDG autostart enable/disable
+  const QString autostartPath = tmpDir.path() + QStringLiteral("/autostart/org.kde.kpop.desktop");
+  if (!configManager.setAutostartEnabled(true)
+      || !configManager.autostartEnabled()
+      || !QFile::exists(autostartPath)) {
+    return fail("setAutostartEnabled(true) failed");
+  }
+  configManager.refreshAutostartState();
+  if (!configManager.autostartEnabled()) {
+    return fail("refreshAutostartState did not detect autostart desktop file");
+  }
+  if (!configManager.setAutostartEnabled(false)
+      || configManager.autostartEnabled()
+      || QFile::exists(autostartPath)) {
+    return fail("setAutostartEnabled(false) failed");
+  }
+
+  // Test GitHub release version comparator
+  if (!UpdateChecker::isNewerVersion(QStringLiteral("v0.1.5"), QStringLiteral("0.1.4"))
+      || !UpdateChecker::isNewerVersion(QStringLiteral("v0.2.0"), QStringLiteral("0.1.9"))
+      || !UpdateChecker::isNewerVersion(QStringLiteral("1.0.0"), QStringLiteral("0.9.9"))
+      || UpdateChecker::isNewerVersion(QStringLiteral("v0.1.4"), QStringLiteral("0.1.4"))
+      || UpdateChecker::isNewerVersion(QStringLiteral("v0.1.3"), QStringLiteral("0.1.4"))) {
+    return fail("UpdateChecker::isNewerVersion mismatch");
   }
 
   // Test per-file custom action CRUD
@@ -132,7 +289,7 @@ static int runSmokeTest(QApplication &app)
     );
     v3File.close();
 
-    ConfigManager migratedMgr;
+    ConfigManager migratedMgr(false);
     const QString migratedPath = migratedMgr.customActionsDir() + QStringLiteral("/custom-legacy-test.json");
     if (!QFile::exists(migratedPath)) {
       return fail("v3 -> v4 migration did not create custom-legacy-test.json");
@@ -214,23 +371,30 @@ static int runSmokeTest(QApplication &app)
     }
   }
 
-  // Test TintedIconProvider
+  // Test TintedIconProvider (bundled SVGs + theme icon lookup)
   auto *provider = new TintedIconProvider();
-  for (const QString &icon : {QStringLiteral("markdown"), QStringLiteral("count"), QStringLiteral("dots-vertical")}) {
+  for (const QString &icon : {
+         QStringLiteral("markdown/eff0f1"),
+         QStringLiteral("count/eff0f1"),
+         QStringLiteral("dots-vertical/eff0f1"),
+         QStringLiteral("theme/edit-copy/eff0f1")}) {
     QSize outSize;
-    const QImage img = provider->requestImage(icon + QStringLiteral("/eff0f1"), &outSize, QSize(32, 32));
+    const QImage img = provider->requestImage(icon, &outSize, QSize(32, 32));
     if (img.isNull() || img.width() != 32 || img.height() != 32) {
       delete provider;
       return fail("TintedIconProvider returned invalid image");
     }
   }
 
-  // Test QML module loading (PopBar + SettingsWindow)
+  // Test QML module loading (pure QtQuick PopBar + Kirigami SettingsWindow)
+  UpdateChecker updateChecker;
   QQmlApplicationEngine engine;
   engine.addImageProvider(QStringLiteral("kpop-icon"), provider);
   engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
   engine.rootContext()->setContextProperty(QStringLiteral("selectionMonitor"), &monitor);
   engine.rootContext()->setContextProperty(QStringLiteral("actionRunner"), &runner);
+  engine.rootContext()->setContextProperty(QStringLiteral("updateChecker"), &updateChecker);
+  engine.rootContext()->setContextProperty(QStringLiteral("recentWindowClasses"), QStringList{});
 
   engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("PopBar"));
   if (engine.rootObjects().size() != 1) {
@@ -250,12 +414,14 @@ static int runSmokeTest(QApplication &app)
   qInfo("kpop smoke-test PASSED");
   return 0;
 }
+}
 
 int main(int argc, char *argv[])
 {
   QApplication app(argc, argv);
   app.setApplicationName(QStringLiteral("kpop"));
   app.setApplicationDisplayName(QStringLiteral("KPop"));
+  app.setApplicationVersion(QStringLiteral(KPOP_VERSION));
   app.setOrganizationDomain(QStringLiteral("kde.org"));
   app.setDesktopFileName(QStringLiteral("org.kde.kpop"));
   app.setWindowIcon(
@@ -266,17 +432,17 @@ int main(int argc, char *argv[])
   );
   app.setQuitOnLastWindowClosed(false);
 
-  if (qEnvironmentVariableIsEmpty("QT_QUICK_CONTROLS_STYLE")) {
-    QQuickStyle::setStyle(QStringLiteral("org.kde.desktop"));
-  }
-
   for (int i = 1; i < argc; ++i) {
-    if (QString::fromLocal8Bit(argv[i]) == QStringLiteral("--smoke-test")) {
+    const QString arg = QString::fromLocal8Bit(argv[i]);
+    if (arg == QStringLiteral("--smoke-test")) {
       return runSmokeTest(app);
+    }
+    if (arg == QStringLiteral("--settings")) {
+      return runSettingsProcess(app);
     }
   }
 
-  // Single-instance guard: if kpop is already running, open its Settings window and exit
+  // Single-instance guard: if kpop daemon is already running, open Settings and exit
   QDBusConnection bus = QDBusConnection::sessionBus();
   if (bus.isConnected() && !bus.registerService(QStringLiteral("org.kde.kpop"))) {
     QDBusInterface existing(
@@ -287,6 +453,8 @@ int main(int argc, char *argv[])
     );
     if (existing.isValid()) {
       existing.call(QStringLiteral("openSettings"));
+    } else {
+      launchSettingsProcess();
     }
     return 0;
   }
@@ -304,7 +472,7 @@ int main(int argc, char *argv[])
 
   TrayController tray(&configManager, &monitor);
 
-  // Register D-Bus object so the KWin 6 helper script can report cursorPos & active window class
+  // Register D-Bus object so the KWin 6 helper script and Settings process can talk to daemon
   bus.registerObject(
     QStringLiteral("/KPop"),
     &monitor,
@@ -325,6 +493,7 @@ int main(int argc, char *argv[])
   QObject::connect(&configManager, &ConfigManager::configReloaded, triggerAction, syncGlobalShortcut);
   QObject::connect(triggerAction, &QAction::triggered, &monitor, &SelectionMonitor::triggerManually);
 
+  // Daemon only loads pure QtQuick PopBar (never QQC2 desktop style or Kirigami)
   QQmlApplicationEngine engine;
   engine.addImageProvider(QStringLiteral("kpop-icon"), new TintedIconProvider());
   engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
@@ -338,6 +507,7 @@ int main(int argc, char *argv[])
 
   auto *popupWindow = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
   if (popupWindow) {
+    popupWindow->setPersistentSceneGraph(false);
     popupWindow->create();
     applyLayerConfig(LayerShellQt::Window::get(popupWindow), configManager.settings());
 
@@ -411,6 +581,7 @@ int main(int argc, char *argv[])
     QObject::connect(&monitor, &SelectionMonitor::visibleChanged, popupWindow, [&monitor, popupWindow]() {
       if (!monitor.visible()) {
         popupWindow->hide();
+        popupWindow->releaseResources();
       }
     });
 
@@ -430,26 +601,11 @@ int main(int argc, char *argv[])
     );
   }
 
-  // Load SettingsWindow as a normal desktop window (never attached to LayerShellQt)
-  QWindow *settingsWindow = nullptr;
-  auto showSettings = [&engine, &configManager, &settingsWindow]() {
-    configManager.refreshAutostartState();
-    if (!settingsWindow) {
-      const qsizetype beforeCount = engine.rootObjects().size();
-      engine.loadFromModule(QStringLiteral("org.kde.kpop"), QStringLiteral("SettingsWindow"));
-      if (engine.rootObjects().size() > beforeCount) {
-        settingsWindow = qobject_cast<QWindow *>(engine.rootObjects().constLast());
-      }
-    }
-    if (settingsWindow) {
-      settingsWindow->show();
-      settingsWindow->raise();
-      settingsWindow->requestActivate();
-    }
-  };
-
-  QObject::connect(&tray, &TrayController::openSettingsRequested, &app, showSettings);
-  QObject::connect(&monitor, &SelectionMonitor::openSettingsRequested, &app, showSettings);
+  // Launch Settings in a dedicated child process so closing it returns 100% of Kirigami RAM to OS
+  QObject::connect(&tray, &TrayController::openSettingsRequested, &app, launchSettingsProcess);
+  QObject::connect(&monitor, &SelectionMonitor::openSettingsRequested, &app, launchSettingsProcess);
 
   return app.exec();
 }
+
+#include "main.moc"

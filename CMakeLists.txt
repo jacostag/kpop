@@ -21,6 +21,7 @@ find_package(Qt6 6.7 REQUIRED COMPONENTS
   Quick
   QuickControls2
   DBus
+  Network
 )
 
 qt_policy(SET QTP0001 NEW)
@@ -28,7 +29,6 @@ qt_policy(SET QTP0004 NEW)
 
 find_package(KF6 REQUIRED COMPONENTS
   Config
-  CoreAddons
   GlobalAccel
   GuiAddons
   Notifications
@@ -53,6 +53,12 @@ qt_add_executable(kpop
   src/TrayController.cpp
   src/TintedIconProvider.h
   src/TintedIconProvider.cpp
+  src/UpdateChecker.h
+  src/UpdateChecker.cpp
+)
+
+target_compile_definitions(kpop PRIVATE
+  KPOP_VERSION="${PROJECT_VERSION}"
 )
 
 qt_add_qml_module(kpop
@@ -80,8 +86,8 @@ target_link_libraries(kpop PRIVATE
   Qt6::Quick
   Qt6::QuickControls2
   Qt6::DBus
+  Qt6::Network
   KF6::ConfigCore
-  KF6::CoreAddons
   KF6::GlobalAccel
   KF6::GuiAddons
   KF6::Notifications
@@ -96,20 +102,12 @@ configure_file(
   @ONLY
 )
 
-configure_file(
-  systemd/kpop.service.in
-  ${CMAKE_CURRENT_BINARY_DIR}/kpop.service
-  @ONLY
-)
-
 install(TARGETS kpop ${KDE_INSTALL_TARGETS_DEFAULT_ARGS})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/org.kde.kpop.desktop DESTINATION ${KDE_INSTALL_APPDIR})
 install(FILES qml/icons/org.kde.kpop.svg DESTINATION ${KDE_INSTALL_ICONDIR}/hicolor/scalable/apps)
 install(FILES config/extensions.json DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY config/actions DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
-install(DIRECTORY examples DESTINATION ${KDE_INSTALL_DATADIR}/kpop)
 install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/kwin-kpop-cursor-bridge)
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/kpop.service DESTINATION ${KDE_INSTALL_SYSTEMDUSERUNITDIR})
 
 include(CTest)
 if(BUILD_TESTING)

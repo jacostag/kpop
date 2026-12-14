@@ -47,7 +47,7 @@
 - **Flexible Trigger Modes**: Text Highlight (Primary Selection), Copy Only (`Ctrl+C`), Both, **Mouse Shake** (Low / Medium / High sensitivity), or **Global Shortcut** (`KGlobalAccel`).
 - **Non-Focus-Stealing Floating Bar**: `LayerShellQt` overlay with icon-only Cut, Copy, Paste, Markdown (`M↓`), Count (`+?` inline readout), top floating hover labels, hover-pausable auto-dismiss timer, and a `⋮` Settings button.
 - **Native Wayland Paste-Back (`libei`)**: Lazy `org.freedesktop.portal.RemoteDesktop` session (`persist_mode = 2`) with a `0600` restore token stored at `~/.config/kpop/portal-token`.
-- **System Tray, Rules & Customization**: `KStatusNotifierItem` tray icon (left-click toggles pause/resume, right-click opens Settings), desktop launcher (`org.kde.kpop.desktop`), custom popup colors with live preview, Allow/Exclusion Rules with searchable app picker, custom actions, and `systemd --user` autostart toggle.
+- **System Tray, Rules & Customization**: `KStatusNotifierItem` tray icon (left-click toggles pause/resume, right-click opens Settings), native Kirigami 6 Settings window (launched on demand as a separate process to keep daemon memory low), desktop launcher (`org.kde.kpop.desktop`), custom popup colors with live preview, Allow/Exclusion Rules with searchable app picker, per-file custom actions, manual GitHub update check, and XDG Autostart (`~/.config/autostart/org.kde.kpop.desktop`).
 
 ---
 
@@ -81,12 +81,8 @@ sudo tar -C / -xzf kpop-*-linux-x86_64.tar.gz
 ```
 *(Or extract to `~/.local` with `tar --strip-components=1 -C ~/.local -xzf kpop-*-linux-x86_64.tar.gz`.)*
 
-#### Start Service (After Package Install)
-KPop automatically enables and reloads its KWin 6 cursor bridge on startup:
-```bash
-systemctl --user daemon-reload
-systemctl --user enable --now kpop.service
-```
+#### Start KPop (After Package Install)
+Launch **KPop** from the Plasma Application Launcher or run `kpop &`. KPop automatically enables and reloads its KWin 6 cursor bridge on startup, and you can toggle **Autostart** in **Settings → General** (writes `~/.config/autostart/org.kde.kpop.desktop`).
 
 ---
 
@@ -98,8 +94,8 @@ systemctl --user enable --now kpop.service
 ```bash
 sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
   qt6-base qt6-declarative layer-shell-qt kguiaddons kglobalaccel \
-  knotifications kconfig kcoreaddons kstatusnotifieritem kirigami \
-  qqc2-desktop-style libei wl-clipboard
+  knotifications kconfig kstatusnotifieritem kirigami \
+  qqc2-desktop-style libei
 ```
 
 **Fedora KDE:**
@@ -107,8 +103,8 @@ sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
 sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config \
   qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
   kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
-  kf6-kconfig-devel kf6-kcoreaddons-devel kf6-kstatusnotifieritem-devel \
-  kf6-kirigami-devel kf6-qqc2-desktop-style libei-devel wl-clipboard
+  kf6-kconfig-devel kf6-kstatusnotifieritem-devel \
+  kf6-kirigami-devel kf6-qqc2-desktop-style libei-devel
 ```
 
 **Debian Trixie / Ubuntu 25.04+:**
@@ -116,8 +112,8 @@ sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-co
 sudo apt update && sudo apt install -y build-essential cmake ninja-build \
   extra-cmake-modules pkg-config qt6-base-dev qt6-declarative-dev \
   liblayershellqtinterface-dev libkf6guiaddons-dev libkf6globalaccel-dev \
-  libkf6notifications-dev libkf6config-dev libkf6coreaddons-dev \
-  libkf6statusnotifieritem-dev libkirigami-dev libei-dev wl-clipboard
+  libkf6notifications-dev libkf6config-dev \
+  libkf6statusnotifieritem-dev libkirigami-dev libei-dev
 ```
 
 #### 2. Compile & Install
@@ -139,16 +135,14 @@ cmake --build build --parallel
 cmake --install build
 ```
 
-Then enable the KWin 6 cursor bridge and user service:
+Then enable the KWin 6 cursor bridge and start KPop:
 ```bash
 kpackagetool6 --type=KWin/Script -i kwin-helper
 kwriteconfig6 --file kwinrc --group Plugins --key kwin-kpop-cursor-bridgeEnabled true
 qdbus6 org.kde.KWin /KWin reconfigure
-mkdir -p ~/.config/systemd/user
-cp -f build/kpop.service ~/.config/systemd/user/kpop.service
-systemctl --user daemon-reload
-systemctl --user enable --now kpop.service
+"$HOME/.local/bin/kpop" &
 ```
+Enable **Autostart** in **Settings → General** to launch KPop automatically on Plasma login.
 
 ---
 
@@ -263,16 +257,13 @@ Appears automatically when the selection looks like a Base64 string:
 }
 ```
 
-More ready-to-use presets and scripts are included in [`examples/extensions.examples.json`](examples/extensions.examples.json) and [`examples/scripts/`](examples/scripts/).
-
 ---
 
 ## Troubleshooting
 
-- Service status: `systemctl --user status kpop.service`
-- Live logs: `journalctl --user -u kpop.service -f`
-- Open Settings from CLI: `qdbus6 org.kde.kpop /KPop openSettings`
-- Reset saved RemoteDesktop portal token: `rm -f ~/.config/kpop/portal-token && systemctl --user restart kpop.service`
+- Run in foreground with live logs: `pkill -x kpop; kpop`
+- Open Settings from CLI: `kpop --settings` (or `qdbus6 org.kde.kpop /KPop openSettings`)
+- Reset saved RemoteDesktop portal token: `rm -f ~/.config/kpop/portal-token` and restart `kpop`
 
 ---
 
