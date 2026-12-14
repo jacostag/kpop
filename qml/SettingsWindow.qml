@@ -704,7 +704,7 @@ Kirigami.ApplicationWindow {
 
         QQC2.Label {
           Layout.fillWidth: true
-          text: "Enable, reorder, or create custom actions stored as individual JSON files under " + configManager.customActionsDir + "."
+          text: "Enable, reorder, or create custom actions stored as individual JSON files in your KPop actions folder."
           color: Kirigami.Theme.disabledTextColor
           font: Kirigami.Theme.smallFont
           wrapMode: Text.WordWrap

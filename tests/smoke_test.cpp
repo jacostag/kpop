@@ -223,18 +223,29 @@ int main(int argc, char *argv[])
     }
   }
 
-  // Test TintedIconProvider (bundled SVGs + theme icon lookup)
+  // Test TintedIconProvider (bundled SVGs + theme icon lookup with non-empty pixels)
   auto *provider = new TintedIconProvider();
   for (const QString &icon : {
          QStringLiteral("markdown/eff0f1"),
          QStringLiteral("count/eff0f1"),
          QStringLiteral("dots-vertical/eff0f1"),
-         QStringLiteral("theme/edit-copy/eff0f1")}) {
+         QStringLiteral("theme/edit-copy/eff0f1"),
+         QStringLiteral("theme/edit-cut/eff0f1"),
+         QStringLiteral("theme/edit-paste/eff0f1")}) {
     QSize outSize;
     const QImage img = provider->requestImage(icon, &outSize, QSize(32, 32));
-    if (img.isNull() || img.width() != 32 || img.height() != 32) {
+    bool hasVisiblePixel = false;
+    for (int y = 0; y < img.height() && !hasVisiblePixel; ++y) {
+      for (int x = 0; x < img.width(); ++x) {
+        if (qAlpha(img.pixel(x, y)) > 0) {
+          hasVisiblePixel = true;
+          break;
+        }
+      }
+    }
+    if (img.isNull() || img.width() != 32 || img.height() != 32 || !hasVisiblePixel) {
       delete provider;
-      return fail("TintedIconProvider returned invalid image");
+      return fail("TintedIconProvider returned empty or invalid image");
     }
   }
 

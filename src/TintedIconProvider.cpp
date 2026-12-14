@@ -1,8 +1,35 @@
 #include "TintedIconProvider.h"
 
 #include <QColor>
+#include <QDir>
 #include <QIcon>
 #include <QPainter>
+#include <QStandardPaths>
+
+namespace {
+void ensureIconThemeReady()
+{
+  QStringList paths = QIcon::themeSearchPaths();
+  bool changed = false;
+  const QStringList dataDirs = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
+  for (const QString &base : dataDirs) {
+    const QString iconsDir = base + QStringLiteral("/icons");
+    if (QDir(iconsDir).exists() && !paths.contains(iconsDir)) {
+      paths.append(iconsDir);
+      changed = true;
+    }
+  }
+  if (changed) {
+    QIcon::setThemeSearchPaths(paths);
+  }
+  if (QIcon::themeName().isEmpty()) {
+    QIcon::setThemeName(QStringLiteral("breeze"));
+  }
+  if (QIcon::fallbackThemeName().isEmpty()) {
+    QIcon::setFallbackThemeName(QStringLiteral("breeze"));
+  }
+}
+}
 
 TintedIconProvider::TintedIconProvider()
   : QQuickImageProvider(QQuickImageProvider::Image)
@@ -31,27 +58,35 @@ QImage TintedIconProvider::requestImage(const QString &id, QSize *size, const QS
     *size = targetSize;
   }
 
+  QImage img(targetSize, QImage::Format_ARGB32_Premultiplied);
+  img.fill(Qt::transparent);
+
   if (iconName.isEmpty()) {
-    QImage empty(targetSize, QImage::Format_ARGB32_Premultiplied);
-    empty.fill(Qt::transparent);
-    return empty;
+    return img;
+  }
+
+  if (fromTheme) {
+    ensureIconThemeReady();
   }
 
   const QIcon icon = fromTheme
     ? QIcon::fromTheme(iconName)
     : QIcon(QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/%1.svg").arg(iconName));
-  QImage img = icon.pixmap(targetSize).toImage().convertToFormat(QImage::Format_ARGB32_Premultiplied);
-  if (img.isNull()) {
-    QImage empty(targetSize, QImage::Format_ARGB32_Premultiplied);
-    empty.fill(Qt::transparent);
-    return empty;
+  if (icon.isNull()) {
+    return img;
   }
 
-  const QColor tint(colorStr);
-  if (tint.isValid()) {
+  {
     QPainter p(&img);
-    p.setCompositionMode(QPainter::CompositionMode_SourceIn);
-    p.fillRect(img.rect(), tint);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    icon.paint(&p, QRect(QPoint(0, 0), targetSize), Qt::AlignCenter);
+
+    const QColor tint(colorStr);
+    if (tint.isValid()) {
+      p.setCompositionMode(QPainter::CompositionMode_SourceIn);
+      p.fillRect(img.rect(), tint);
+    }
   }
   return img;
 }
