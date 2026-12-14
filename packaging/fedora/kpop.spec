@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           kpop
-Version:        %{?pkg_version}%{!?pkg_version:0.1.4}
+Version:        %{?pkg_version}%{!?pkg_version:0.1.5}
 Release:        1%{?dist}
 Summary:        KDE Plasma 6 Wayland floating selection toolbar with libei paste-back
 

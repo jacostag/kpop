@@ -2,6 +2,21 @@
 
 All notable changes to **KPop** are documented in this file.
 
+## [v0.1.5] - 2026-12-14
+
+### Added
+- **Check for Updates**: Added an Updates section in Settings to check GitHub for newer versions and open the release page with one click.
+- **Built-in Custom Action Examples**: Ready-to-use example custom actions are now included out of the box, with each custom action saved in its own file for easier editing and sharing.
+
+### Changed
+- **Native KDE Settings Design**: Rebuilt the Settings window to follow native KDE Plasma 6 styling and removed the redundant bottom config bar.
+- **Simpler Autostart**: Replaced the background systemd service with standard Plasma desktop autostart — no manual service setup required.
+- **Lower Memory Usage**: The popup bar is lighter while idle, and closing the Settings window now releases its memory completely.
+- **Cleaner, Smaller Releases**: Release packages now ship smaller, stripped binaries with `SHA256SUMS.txt` checksums included.
+
+### Fixed
+- **Popup Positioning**: Centered the floating toolbar directly above your selected text instead of up and to the left.
+
 ## [v0.1.4] - 2026-12-10
 
 ### Added
