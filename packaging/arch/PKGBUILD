@@ -20,15 +20,16 @@ depends=(
   'libei'
 )
 makedepends=('cmake' 'ninja' 'extra-cmake-modules' 'pkgconf')
-options=('!debug')
+options=('!debug' 'strip')
 
 build() {
   cmake -S "${srcdir}/kpop-src" -B "${srcdir}/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release \
+    -DBUILD_TESTING=OFF \
     -DCMAKE_INSTALL_PREFIX=/usr
   cmake --build "${srcdir}/build" --parallel
 }
 
 package() {
-  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build"
+  DESTDIR="${pkgdir}" cmake --install "${srcdir}/build" --strip
 }

@@ -42,9 +42,10 @@ fi
 echo "==> [2/5] Configuring & compiling Qt 6 / KF6 / LayerShellQt / libei binary"
 cmake -B build -G Ninja \
   -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_TESTING=OFF \
   -DCMAKE_INSTALL_PREFIX="${PREFIX}"
 cmake --build build --parallel
-cmake --install build
+cmake --install build --strip
 
 echo "==> [3/5] Installing user configuration"
 mkdir -p "${CONFIG_DIR}"

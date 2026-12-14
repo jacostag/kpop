@@ -31,7 +31,7 @@ jobs:
 
       - name: Build and run CTest smoke test
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure -V
 
@@ -61,11 +61,18 @@ jobs:
 
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
             -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel
 
           mkdir -p stage
-          DESTDIR="${PWD}/stage" cmake --install build
+          DESTDIR="${PWD}/stage" cmake --install build --strip
+
+          file stage/usr/bin/kpop | grep -q "stripped"
+          ! file stage/usr/bin/kpop | grep -q "not stripped"
+          ! readelf -S stage/usr/bin/kpop | grep -Eq '\.debug_|\.symtab'
+          ! strings stage/usr/bin/kpop | grep -q "kpop smoke-test"
+
           tar -C stage -czf "out/kpop-${VERSION}-linux-x86_64.tar.gz" usr
 
           useradd -m builder
@@ -101,7 +108,7 @@ jobs:
       - name: Install Fedora build dependencies
         run: |
           dnf install -y \
-            gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config rpm-build \
+            gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config rpm-build file binutils \
             qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
             kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
             kf6-kconfig-devel kf6-kstatusnotifieritem-devel libei-devel
@@ -112,11 +119,17 @@ jobs:
           VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
             -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel
 
           mkdir -p stage out rpmbuild/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
-          DESTDIR="${PWD}/stage" cmake --install build
+          DESTDIR="${PWD}/stage" cmake --install build --strip
+
+          file stage/usr/bin/kpop | grep -q "stripped"
+          ! file stage/usr/bin/kpop | grep -q "not stripped"
+          ! readelf -S stage/usr/bin/kpop | grep -Eq '\.debug_|\.symtab'
+          ! strings stage/usr/bin/kpop | grep -q "kpop smoke-test"
 
           rpmbuild -bb packaging/fedora/kpop.spec \
             --define "_topdir ${PWD}/rpmbuild" \
@@ -143,7 +156,7 @@ jobs:
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build extra-cmake-modules pkg-config dpkg-dev \
+            build-essential cmake ninja-build extra-cmake-modules pkg-config dpkg-dev file \
             qt6-base-dev qt6-declarative-dev liblayershellqtinterface-dev \
             libkf6guiaddons-dev libkf6globalaccel-dev libkf6notifications-dev \
             libkf6config-dev libkf6statusnotifieritem-dev libkirigami-dev libei-dev
@@ -154,11 +167,17 @@ jobs:
           VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
             -DCMAKE_INSTALL_PREFIX=/usr
           cmake --build build --parallel
 
           mkdir -p debpkg/DEBIAN out
-          DESTDIR="${PWD}/debpkg" cmake --install build
+          DESTDIR="${PWD}/debpkg" cmake --install build --strip
+
+          file debpkg/usr/bin/kpop | grep -q "stripped"
+          ! file debpkg/usr/bin/kpop | grep -q "not stripped"
+          ! readelf -S debpkg/usr/bin/kpop | grep -Eq '\.debug_|\.symtab'
+          ! strings debpkg/usr/bin/kpop | grep -q "kpop smoke-test"
 
           cat > debpkg/DEBIAN/control <<EOF
           Package: kpop
@@ -203,6 +222,8 @@ jobs:
           VERSION=$(tr -d '[:space:]' < release-packages/VERSION.txt)
           rm -f release-packages/VERSION.txt
           TAG="v${VERSION}"
+
+          (cd release-packages && sha256sum * > /tmp/SHA256SUMS.txt && mv /tmp/SHA256SUMS.txt SHA256SUMS.txt)
 
           NOTES_FILE="/tmp/release-notes.md"
           awk -v tag="[${TAG}]" '

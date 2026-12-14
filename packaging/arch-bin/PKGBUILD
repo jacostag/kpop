@@ -21,7 +21,7 @@ depends=(
 )
 provides=('kpop')
 conflicts=('kpop')
-options=('!debug')
+options=('!debug' 'strip')
 source=("kpop-${pkgver}-linux-x86_64.tar.gz")
 sha256sums=('SKIP')
 

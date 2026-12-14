@@ -39,8 +39,15 @@ find_package(LayerShellQt REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBEI REQUIRED IMPORTED_TARGET libei-1.0)
 
-qt_add_executable(kpop
-  src/main.cpp
+option(KPOP_ENABLE_LTO "Enable Link-Time Optimization for Release builds" ON)
+
+set(KPOP_IPO_SUPPORTED FALSE)
+if(KPOP_ENABLE_LTO)
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT KPOP_IPO_SUPPORTED OUTPUT KPOP_IPO_ERROR)
+endif()
+
+qt_add_library(kpop_core STATIC
   src/ConfigManager.h
   src/ConfigManager.cpp
   src/EiKeyInjector.h
@@ -57,13 +64,20 @@ qt_add_executable(kpop
   src/UpdateChecker.cpp
 )
 
-target_compile_definitions(kpop PRIVATE
-  KPOP_VERSION="${PROJECT_VERSION}"
+target_include_directories(kpop_core PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
-qt_add_qml_module(kpop
+target_compile_definitions(kpop_core PUBLIC
+  KPOP_VERSION="${PROJECT_VERSION}"
+  $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT;QT_NO_INFO_OUTPUT>
+)
+
+qt_add_qml_module(kpop_core
   URI org.kde.kpop
   VERSION 1.0
+  OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/org/kde/kpop
+  NO_PLUGIN
   QML_FILES
     qml/PopBar.qml
     qml/SettingsWindow.qml
@@ -78,7 +92,7 @@ qt_add_qml_module(kpop
     qml/icons/tray-disabled-dark.svg
 )
 
-target_link_libraries(kpop PRIVATE
+target_link_libraries(kpop_core PUBLIC
   Qt6::Core
   Qt6::Gui
   Qt6::Widgets
@@ -92,9 +106,21 @@ target_link_libraries(kpop PRIVATE
   KF6::GuiAddons
   KF6::Notifications
   KF6::StatusNotifierItem
-  LayerShellQt::Interface
   PkgConfig::LIBEI
 )
+
+qt_add_executable(kpop
+  src/main.cpp
+)
+
+target_link_libraries(kpop PRIVATE
+  kpop_core
+  LayerShellQt::Interface
+)
+
+if(KPOP_IPO_SUPPORTED)
+  set_property(TARGET kpop_core kpop PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE TRUE)
+endif()
 
 configure_file(
   data/org.kde.kpop.desktop.in
@@ -111,7 +137,13 @@ install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/k
 
 include(CTest)
 if(BUILD_TESTING)
-  add_test(NAME kpop_smoke_test COMMAND $<TARGET_FILE:kpop> --smoke-test)
+  qt_add_executable(kpop_smoke_test
+    tests/smoke_test.cpp
+  )
+  target_link_libraries(kpop_smoke_test PRIVATE
+    kpop_core
+  )
+  add_test(NAME kpop_smoke_test COMMAND $<TARGET_FILE:kpop_smoke_test>)
   set_tests_properties(kpop_smoke_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;KPOP_TEST_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/config/extensions.json"
   )
