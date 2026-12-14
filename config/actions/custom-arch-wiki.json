@@ -1,0 +1,13 @@
+{
+  "id": "custom-arch-wiki",
+  "name": "Arch Wiki Search",
+  "shortLabel": "ArchWiki",
+  "category": "custom",
+  "enabled": false,
+  "iconOnly": false,
+  "iconKey": "search",
+  "matchRegex": "",
+  "executionKind": "url",
+  "payload": "https://wiki.archlinux.org/index.php?search={{QUERY}}",
+  "outputBehavior": "open"
+}

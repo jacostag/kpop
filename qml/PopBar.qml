@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 
 Window {
   id: root
-  visible: selectionMonitor.visible
+  visible: false
   color: "transparent"
   flags: Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus | Qt.ToolTip
 

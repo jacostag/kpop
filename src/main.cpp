@@ -1,8 +1,11 @@
+#include <memory>
+
 #include <QAction>
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusInterface>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -67,7 +70,7 @@ static int runSmokeTest(QApplication &app)
     return fail("No extensions loaded");
   }
 
-  // Test custom action CRUD
+  // Test per-file custom action CRUD
   if (!configManager.addCustomAction(
         QStringLiteral("Smoke Test Action"),
         QStringLiteral("Smoke"),
@@ -77,6 +80,11 @@ static int runSmokeTest(QApplication &app)
         QStringLiteral("copy"),
         false)) {
     return fail("addCustomAction failed");
+  }
+  const QString smokeActionPath = configManager.customActionsDir()
+    + QStringLiteral("/custom-smoke-test-action.json");
+  if (!QFile::exists(smokeActionPath)) {
+    return fail("addCustomAction did not create per-file JSON");
   }
   if (!configManager.updateCustomAction(
         QStringLiteral("custom-smoke-test-action"),
@@ -89,8 +97,47 @@ static int runSmokeTest(QApplication &app)
         true)) {
     return fail("updateCustomAction failed");
   }
+  if (!QFile::exists(smokeActionPath)) {
+    return fail("updateCustomAction lost per-file JSON");
+  }
   if (!configManager.removeCustomAction(QStringLiteral("custom-smoke-test-action"))) {
     return fail("removeCustomAction failed");
+  }
+  if (QFile::exists(smokeActionPath)) {
+    return fail("removeCustomAction did not delete per-file JSON");
+  }
+
+  // Test v3 -> v4 inline custom action migration into per-file actions/
+  {
+    QTemporaryDir migrateTmp;
+    if (!migrateTmp.isValid()) {
+      return fail("Could not create migration temp dir");
+    }
+    qputenv("XDG_CONFIG_HOME", migrateTmp.path().toUtf8());
+    const QString kpopDir = migrateTmp.path() + QStringLiteral("/kpop");
+    QDir().mkpath(kpopDir);
+    QFile v3File(kpopDir + QStringLiteral("/extensions.json"));
+    if (!v3File.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+      return fail("Could not write v3 migration fixture");
+    }
+    v3File.write(
+      "{\"schemaVersion\":3,\"actions\":["
+      "{\"id\":\"core-copy\",\"name\":\"Copy\",\"shortLabel\":\"Copy\",\"category\":\"core\","
+      "\"enabled\":true,\"iconOnly\":true,\"iconKey\":\"copy\",\"executionKind\":\"clipboard_copy\","
+      "\"payload\":\"\",\"outputBehavior\":\"copy\"},"
+      "{\"id\":\"custom-legacy-test\",\"name\":\"Legacy Test\",\"shortLabel\":\"Legacy\","
+      "\"category\":\"custom\",\"enabled\":true,\"iconKey\":\"command\",\"executionKind\":\"shell\","
+      "\"payload\":\"echo hi\",\"outputBehavior\":\"copy\"}"
+      "]}"
+    );
+    v3File.close();
+
+    ConfigManager migratedMgr;
+    const QString migratedPath = migratedMgr.customActionsDir() + QStringLiteral("/custom-legacy-test.json");
+    if (!QFile::exists(migratedPath)) {
+      return fail("v3 -> v4 migration did not create custom-legacy-test.json");
+    }
+    qputenv("XDG_CONFIG_HOME", tmpDir.path().toUtf8());
   }
 
   // Test built-in transforms
@@ -298,43 +345,86 @@ int main(int argc, char *argv[])
       applyLayerConfig(LayerShellQt::Window::get(popupWindow), configManager.settings());
     });
 
+    auto lastAnchor = std::make_shared<QPoint>();
+    auto hasAnchor = std::make_shared<bool>(false);
+
+    auto positionPopup = [&configManager, popupWindow, lastAnchor, hasAnchor](bool allowScreenSwitch) {
+      if (!*hasAnchor) {
+        return;
+      }
+      auto *layerWin = LayerShellQt::Window::get(popupWindow);
+      if (!layerWin) {
+        return;
+      }
+
+      const int anchorX = lastAnchor->x();
+      const int anchorY = lastAnchor->y();
+      QScreen *scr = QGuiApplication::screenAt(QPoint(anchorX, anchorY));
+      if (!scr) {
+        scr = QGuiApplication::primaryScreen();
+      }
+      if (scr && popupWindow->screen() != scr) {
+        if (allowScreenSwitch && popupWindow->isVisible()) {
+          popupWindow->hide();
+        }
+        popupWindow->setScreen(scr);
+      }
+
+      const QRect geom = scr ? scr->geometry() : QRect(0, 0, 1920, 1080);
+      const QRect avail = scr ? scr->availableGeometry() : geom;
+      const int localX = anchorX - geom.x();
+      const int localY = anchorY - geom.y();
+      const int width = popupWindow->width() > 0 ? popupWindow->width() : 240;
+      const int height = popupWindow->height() > 0 ? popupWindow->height() : 76;
+      const int offsetY = configManager.settings().cursorOffsetY;
+      constexpr int kTooltipAreaHeight = 28;
+      constexpr int kBarBottomMargin = 6;
+
+      const int minX = (avail.x() - geom.x()) + 8;
+      const int maxX = qMax(minX, (avail.x() - geom.x()) + avail.width() - width - 8);
+      const int minY = (avail.y() - geom.y()) + 4;
+      const int maxY = qMax(minY, (avail.y() - geom.y()) + avail.height() - height - 4);
+
+      int preferredY = localY - (height - kBarBottomMargin) - offsetY;
+      if (preferredY + kTooltipAreaHeight < minY) {
+        preferredY = localY + offsetY - kTooltipAreaHeight;
+      }
+
+      const int x = qBound(minX, localX - width / 2, maxX);
+      const int y = qBound(minY, preferredY, maxY);
+      layerWin->setMargins(QMargins(x, y, 0, 0));
+    };
+
+    QObject::connect(popupWindow, &QWindow::widthChanged, popupWindow, [&monitor, popupWindow, positionPopup]() {
+      if (monitor.visible() && popupWindow->isVisible()) {
+        positionPopup(false);
+        popupWindow->update();
+      }
+    });
+    QObject::connect(popupWindow, &QWindow::heightChanged, popupWindow, [&monitor, popupWindow, positionPopup]() {
+      if (monitor.visible() && popupWindow->isVisible()) {
+        positionPopup(false);
+        popupWindow->update();
+      }
+    });
+
+    QObject::connect(&monitor, &SelectionMonitor::visibleChanged, popupWindow, [&monitor, popupWindow]() {
+      if (!monitor.visible()) {
+        popupWindow->hide();
+      }
+    });
+
     QObject::connect(
       &monitor,
       &SelectionMonitor::popupRequested,
       popupWindow,
-      [&configManager, popupWindow](const QString &, int cursorX, int cursorY) {
-        if (auto *layerWin = LayerShellQt::Window::get(popupWindow)) {
-          QScreen *scr = QGuiApplication::screenAt(QPoint(cursorX, cursorY));
-          if (!scr) {
-            scr = QGuiApplication::primaryScreen();
-          }
-          if (scr) {
-            popupWindow->setScreen(scr);
-          }
-
-          const QRect geom = scr ? scr->geometry() : QRect(0, 0, 1920, 1080);
-          const QRect avail = scr ? scr->availableGeometry() : geom;
-          const int localCursorX = cursorX - geom.x();
-          const int localCursorY = cursorY - geom.y();
-          const int width = qMax(popupWindow->width(), 320);
-          const int height = qMax(popupWindow->height(), 86);
-          const int offsetY = configManager.settings().cursorOffsetY;
-
-          const int minX = (avail.x() - geom.x()) + 12;
-          const int maxX = qMax(minX, (avail.x() - geom.x()) + avail.width() - width - 12);
-          const int minY = (avail.y() - geom.y()) + 12;
-          const int maxY = qMax(minY, (avail.y() - geom.y()) + avail.height() - height - 12);
-
-          int preferredY = localCursorY - height - offsetY;
-          if (preferredY < minY) {
-            preferredY = localCursorY + offsetY;
-          }
-
-          const int x = qBound(minX, localCursorX - width / 2, maxX);
-          const int y = qBound(minY, preferredY, maxY);
-          layerWin->setMargins(QMargins(x, y, 0, 0));
+      [popupWindow, lastAnchor, hasAnchor, positionPopup](const QString &, int anchorX, int anchorY) {
+        *lastAnchor = QPoint(anchorX, anchorY);
+        *hasAnchor = true;
+        positionPopup(true);
+        if (!popupWindow->isVisible()) {
+          popupWindow->show();
         }
-        popupWindow->show();
         popupWindow->update();
       }
     );

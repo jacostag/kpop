@@ -756,11 +756,21 @@ ApplicationWindow {
 
             RowLayout {
               Layout.fillWidth: true
+              spacing: 8
 
               Label {
                 Layout.fillWidth: true
-                text: "Enable, reorder, or create custom actions shown in the popup bar."
+                text: "Enable, reorder, or create custom actions stored as individual JSON files."
                 color: settingsWin.subtleTextColor
+                wrapMode: Text.WordWrap
+              }
+
+              Button {
+                text: "Open Folder"
+                icon.name: "folder-open"
+                ToolTip.visible: hovered
+                ToolTip.text: configManager.customActionsDir
+                onClicked: configManager.openCustomActionsFolder()
               }
 
               Button {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPoint>
 #include <QString>
@@ -70,6 +71,10 @@ private:
   QString m_activeWindowClass;
   QStringList m_recentWindowClasses;
   QPoint m_lastCursorPos{640, 360};
+  QPoint m_selectionStartPos;
+  QElapsedTimer m_gestureClock;
+  qint64 m_selectionStartTimeMs = 0;
+  bool m_selectionGestureActive = false;
   QStringList m_allowedClasses;
   QStringList m_excludedClasses;
   QString m_triggerMode = QStringLiteral("selection");

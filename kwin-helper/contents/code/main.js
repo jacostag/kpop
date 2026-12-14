@@ -17,6 +17,19 @@ var legDistanceY = 0;
 var reversalTimestamps = [];
 var lastTriggerMs = 0;
 var lastCursorSyncMs = 0;
+var cursorFlushTimer = null;
+
+try {
+  cursorFlushTimer = new QTimer();
+  cursorFlushTimer.singleShot = true;
+  cursorFlushTimer.interval = 35;
+  cursorFlushTimer.timeout.connect(function () {
+    lastCursorSyncMs = Date.now();
+    pushContext(workspace.activeWindow);
+  });
+} catch (e) {
+  cursorFlushTimer = null;
+}
 
 function readBoolConfig(key, fallback) {
   var val = readConfig(key, fallback);
@@ -94,9 +107,14 @@ function onCursorPosChanged() {
   var pos = workspace.cursorPos;
   var now = Date.now();
 
-  if ((now - lastCursorSyncMs) >= 75) {
+  if ((now - lastCursorSyncMs) >= 25) {
     lastCursorSyncMs = now;
     pushContext(workspace.activeWindow);
+    if (cursorFlushTimer) {
+      cursorFlushTimer.stop();
+    }
+  } else if (cursorFlushTimer) {
+    cursorFlushTimer.start();
   }
 
   if (!shakeEnabled) {

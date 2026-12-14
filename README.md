@@ -1,6 +1,12 @@
-# KPop — KDE Plasma 6 Wayland Selection Bar
+<p align="center">
+  <img src="qml/icons/org.kde.kpop.svg" alt="KPop App Icon" width="80" height="80">
+</p>
 
-Native **C++20 / Qt 6 / KF6 / LayerShellQt** floating selection toolbar for **KDE Plasma 6 on Wayland**, with persistent `libei` + `xdg-desktop-portal` RemoteDesktop key injection, a native Breeze Settings window, system tray icon, mouse-shake trigger, and live-reloaded JSON configuration.
+<h1 align="center">KPop — KDE Plasma 6 Wayland Selection Bar</h1>
+
+<p align="center">
+  Native <strong>C++20 / Qt 6 / KF6 / LayerShellQt</strong> floating selection toolbar for <strong>KDE Plasma 6 on Wayland</strong>, with persistent <code>libei</code> + <code>xdg-desktop-portal</code> RemoteDesktop key injection, a native Breeze Settings window, system tray icon, mouse-shake trigger, and live-reloaded JSON configuration.
+</p>
 
 ## Demo
 
@@ -148,11 +154,12 @@ systemctl --user enable --now kpop.service
 
 ## Custom Action Examples
 
-You can add custom actions directly in **Settings → Actions → Add Custom Action**, or by editing `~/.config/kpop/extensions.json` (KPop reloads automatically when saved).
+Each custom action is stored as its own JSON file under **`~/.config/kpop/actions/<id>.json`**. You can add or edit them in **Settings → Actions** (with the **Add Custom Action** and **Open Folder** buttons), or drop any `.json` file directly into `~/.config/kpop/actions/` — KPop watches the folder and hot-reloads automatically.
 
 Shell actions receive the highlighted text in the `$KPOP_TEXT` environment variable, and URL actions expand `{{QUERY}}` (URL-encoded) or `{{TEXT}}` (raw).
 
 ### 1. Search Arch Wiki (`url` · `open`)
+Save as `~/.config/kpop/actions/custom-arch-wiki.json`:
 ```json
 {
   "id": "custom-arch-wiki",

@@ -1,0 +1,13 @@
+{
+  "id": "custom-clean-url",
+  "name": "Strip Tracking Params",
+  "shortLabel": "Clean URL",
+  "category": "custom",
+  "enabled": true,
+  "iconOnly": false,
+  "iconKey": "filter",
+  "matchRegex": "^https?:\\/\\/.*[?&](utm_|fbclid|gclid)",
+  "executionKind": "shell",
+  "payload": "python3 -c 'import sys, urllib.parse as u; p=u.urlsplit(sys.argv[1]); q=[(k,v) for k,v in u.parse_qsl(p.query) if not k.startswith((\"utm_\",\"fbclid\",\"gclid\"))]; print(u.urlunsplit((p.scheme,p.netloc,p.path,u.urlencode(q),p.fragment)))' \"$KPOP_TEXT\"",
+  "outputBehavior": "copy"
+}

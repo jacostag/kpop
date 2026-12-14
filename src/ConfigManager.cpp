@@ -4,11 +4,13 @@
 
 #include <KConfigGroup>
 #include <KSharedConfig>
+#include <kconfig_version.h>
 
 #include <QColor>
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -21,9 +23,10 @@
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUrl>
 
 namespace {
-constexpr int kCurrentSchemaVersion = 3;
+constexpr int kCurrentSchemaVersion = 4;
 
 int defaultSystemctlRunner(const QStringList &args)
 {
@@ -55,12 +58,11 @@ bool isValidShakeSensitivity(const QString &sens)
 ConfigManager::ConfigManager(QObject *parent)
   : QObject(parent)
 {
-  connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this](const QString &path) {
+  connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this]() {
     if (m_saving) {
       return;
     }
-    loadFromFile(path);
-    updateWatcher(path);
+    reload();
   });
   connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this]() {
     if (m_saving) {
@@ -105,7 +107,11 @@ void ConfigManager::syncKWinBridgeConfig(bool forceReloadScript) const
   scriptCfg.writeEntry(QStringLiteral("windowMs"), windowMs);
   scriptCfg.writeEntry(QStringLiteral("minDistancePx"), minDistancePx);
   scriptCfg.writeEntry(QStringLiteral("cooldownMs"), cooldownMs);
+#if KCONFIG_VERSION >= QT_VERSION_CHECK(6, 33, 0)
+  kwinCfg->syncNow();
+#else
   kwinCfg->sync();
+#endif
 
   QDBusConnection bus = QDBusConnection::sessionBus();
   if (!bus.isConnected()) {
@@ -164,6 +170,7 @@ QList<ExtensionEntry> ConfigManager::defaultCustomExamples()
       QStringLiteral("url"),
       QStringLiteral("https://wiki.archlinux.org/index.php?search={{QUERY}}"),
       QStringLiteral("open"),
+      QString(),
     },
     ExtensionEntry{
       QStringLiteral("custom-sort-lines"),
@@ -177,6 +184,7 @@ QList<ExtensionEntry> ConfigManager::defaultCustomExamples()
       QStringLiteral("shell"),
       QStringLiteral("printf '%s\\n' \"$KPOP_TEXT\" | sort -u"),
       QStringLiteral("replace"),
+      QString(),
     },
     ExtensionEntry{
       QStringLiteral("custom-base64-decode"),
@@ -190,6 +198,7 @@ QList<ExtensionEntry> ConfigManager::defaultCustomExamples()
       QStringLiteral("shell"),
       QStringLiteral("printf '%s' \"$KPOP_TEXT\" | base64 -d"),
       QStringLiteral("copy"),
+      QString(),
     },
   };
 }
@@ -209,6 +218,7 @@ QList<ExtensionEntry> ConfigManager::defaultV3BuiltinActions()
       QStringLiteral("detector_timestamp"),
       QStringLiteral("iso"),
       QStringLiteral("notify"),
+      QString(),
     },
     ExtensionEntry{
       QStringLiteral("tx-json-minify"),
@@ -222,6 +232,7 @@ QList<ExtensionEntry> ConfigManager::defaultV3BuiltinActions()
       QStringLiteral("transform"),
       QStringLiteral("json_minify"),
       QStringLiteral("replace"),
+      QString(),
     },
     ExtensionEntry{
       QStringLiteral("tx-url-decode"),
@@ -235,6 +246,7 @@ QList<ExtensionEntry> ConfigManager::defaultV3BuiltinActions()
       QStringLiteral("transform"),
       QStringLiteral("url_decode"),
       QStringLiteral("replace"),
+      QString(),
     },
     ExtensionEntry{
       QStringLiteral("tx-url-encode"),
@@ -248,6 +260,7 @@ QList<ExtensionEntry> ConfigManager::defaultV3BuiltinActions()
       QStringLiteral("transform"),
       QStringLiteral("url_encode"),
       QStringLiteral("replace"),
+      QString(),
     },
   };
 }
@@ -256,6 +269,213 @@ QString ConfigManager::defaultUserConfigPath() const
 {
   return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
     + QStringLiteral("/kpop/extensions.json");
+}
+
+QString ConfigManager::defaultUserActionsDir() const
+{
+  return QStandardPaths::writableLocation(QStandardPaths::ConfigLocation)
+    + QStringLiteral("/kpop/actions");
+}
+
+QStringList ConfigManager::systemActionsDirs(const QString &configFilePath) const
+{
+  QStringList dirs;
+  if (!configFilePath.isEmpty()) {
+    const QString sibling = QFileInfo(configFilePath).absolutePath() + QStringLiteral("/actions");
+    if (QDir(sibling).exists()) {
+      dirs.append(sibling);
+    }
+  }
+  const QStringList systemDirs = QStandardPaths::locateAll(
+    QStandardPaths::GenericDataLocation,
+    QStringLiteral("kpop/actions"),
+    QStandardPaths::LocateDirectory
+  );
+  for (const QString &d : systemDirs) {
+    if (!dirs.contains(d)) {
+      dirs.append(d);
+    }
+  }
+  return dirs;
+}
+
+QJsonObject ConfigManager::extensionToJson(const ExtensionEntry &entry)
+{
+  QJsonObject obj;
+  obj.insert(QStringLiteral("id"), entry.id);
+  obj.insert(QStringLiteral("name"), entry.name);
+  obj.insert(QStringLiteral("shortLabel"), entry.shortLabel);
+  obj.insert(QStringLiteral("category"), entry.category);
+  obj.insert(QStringLiteral("enabled"), entry.enabled);
+  obj.insert(QStringLiteral("iconOnly"), entry.iconOnly);
+  obj.insert(QStringLiteral("iconKey"), entry.iconKey);
+  obj.insert(QStringLiteral("matchRegex"), entry.matchRegex);
+  obj.insert(QStringLiteral("executionKind"), entry.executionKind);
+  obj.insert(QStringLiteral("payload"), entry.payload);
+  obj.insert(QStringLiteral("outputBehavior"), entry.outputBehavior);
+  return obj;
+}
+
+bool ConfigManager::parseActionObject(
+  const QJsonObject &obj,
+  ExtensionEntry &out,
+  int schemaVersion,
+  const QString &fallbackId
+)
+{
+  QString id = obj.value(QStringLiteral("id")).toString().trimmed();
+  if (id.isEmpty()) {
+    id = fallbackId.trimmed();
+  }
+  if (id.isEmpty() || id == QStringLiteral("custom-klipper")) {
+    return false;
+  }
+
+  out = ExtensionEntry{};
+  out.id = id;
+  out.name = obj.value(QStringLiteral("name")).toString();
+  if (out.name.trimmed().isEmpty()) {
+    out.name = id;
+  }
+  out.shortLabel = obj.value(QStringLiteral("shortLabel")).toString();
+  if (out.shortLabel.trimmed().isEmpty()) {
+    out.shortLabel = out.name;
+  }
+  out.category = obj.value(QStringLiteral("category")).toString().trimmed();
+  out.enabled = obj.value(QStringLiteral("enabled")).toBool(true);
+  out.iconOnly = obj.contains(QStringLiteral("iconOnly"))
+    ? obj.value(QStringLiteral("iconOnly")).toBool(false)
+    : defaultIconOnlyForId(out.id);
+  if (schemaVersion < 2
+      && (out.id == QStringLiteral("tx-markdown") || out.id == QStringLiteral("tx-count"))) {
+    out.iconOnly = true;
+  }
+  out.iconKey = obj.value(QStringLiteral("iconKey")).toString();
+  out.matchRegex = obj.value(QStringLiteral("matchRegex")).toString();
+  out.executionKind = obj.value(QStringLiteral("executionKind")).toString();
+  out.payload = obj.value(QStringLiteral("payload")).toString();
+  out.outputBehavior = obj.value(QStringLiteral("outputBehavior")).toString();
+  return true;
+}
+
+bool ConfigManager::writeCustomActionFile(ExtensionEntry &entry)
+{
+  const QString actionsDir = defaultUserActionsDir();
+  QDir().mkpath(actionsDir);
+
+  if (entry.sourceFilePath.isEmpty()) {
+    entry.sourceFilePath = actionsDir + QLatin1Char('/') + entry.id + QStringLiteral(".json");
+  }
+  entry.category = QStringLiteral("custom");
+
+  const bool prevSaving = m_saving;
+  m_saving = true;
+  QSaveFile out(entry.sourceFilePath);
+  bool ok = false;
+  if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+    out.write(QJsonDocument(extensionToJson(entry)).toJson(QJsonDocument::Indented));
+    ok = out.commit();
+  }
+  m_saving = prevSaving;
+  return ok;
+}
+
+QList<ExtensionEntry> ConfigManager::loadCustomActionsFromDir(const QString &dirPath) const
+{
+  QList<ExtensionEntry> loaded;
+  QDir dir(dirPath);
+  if (!dir.exists()) {
+    return loaded;
+  }
+
+  const QFileInfoList files = dir.entryInfoList(
+    {QStringLiteral("*.json")},
+    QDir::Files | QDir::Readable,
+    QDir::Name | QDir::IgnoreCase
+  );
+
+  QSet<QString> seenIds;
+  for (const QFileInfo &fi : files) {
+    QFile f(fi.absoluteFilePath());
+    if (!f.open(QIODevice::ReadOnly)) {
+      continue;
+    }
+    QJsonParseError err{};
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
+    if (err.error != QJsonParseError::NoError || !doc.isObject()) {
+      continue;
+    }
+
+    QString fallbackId = fi.completeBaseName().toLower();
+    fallbackId.replace(QRegularExpression(QStringLiteral("[^a-z0-9-]+")), QStringLiteral("-"));
+    fallbackId.remove(QRegularExpression(QStringLiteral("^-+|-+$")));
+    if (!fallbackId.isEmpty() && !fallbackId.startsWith(QStringLiteral("custom-"))) {
+      fallbackId.prepend(QStringLiteral("custom-"));
+    }
+
+    ExtensionEntry entry;
+    if (!parseActionObject(doc.object(), entry, kCurrentSchemaVersion, fallbackId)) {
+      continue;
+    }
+    entry.category = QStringLiteral("custom");
+    if (entry.executionKind.isEmpty()) {
+      entry.executionKind = QStringLiteral("shell");
+    }
+    if (entry.iconKey.isEmpty()) {
+      entry.iconKey = (entry.executionKind == QStringLiteral("url"))
+        ? QStringLiteral("globe")
+        : QStringLiteral("command");
+    }
+    if (entry.outputBehavior.isEmpty()) {
+      entry.outputBehavior = (entry.executionKind == QStringLiteral("url"))
+        ? QStringLiteral("open")
+        : QStringLiteral("copy");
+    }
+    if (seenIds.contains(entry.id)) {
+      continue;
+    }
+    entry.sourceFilePath = fi.absoluteFilePath();
+    seenIds.insert(entry.id);
+    loaded.append(entry);
+  }
+  return loaded;
+}
+
+void ConfigManager::seedUserActionsDirIfMissing(const QString &configFilePath)
+{
+  const QString userActionsDir = defaultUserActionsDir();
+  if (QDir(userActionsDir).exists()) {
+    return;
+  }
+
+  const bool prevSaving = m_saving;
+  m_saving = true;
+  QDir().mkpath(userActionsDir);
+
+  bool copiedAny = false;
+  for (const QString &srcDirPath : systemActionsDirs(configFilePath)) {
+    QDir srcDir(srcDirPath);
+    const QFileInfoList files = srcDir.entryInfoList(
+      {QStringLiteral("*.json")},
+      QDir::Files | QDir::Readable
+    );
+    for (const QFileInfo &fi : files) {
+      const QString dest = userActionsDir + QLatin1Char('/') + fi.fileName();
+      if (!QFile::exists(dest) && QFile::copy(fi.absoluteFilePath(), dest)) {
+        copiedAny = true;
+      }
+    }
+    if (copiedAny) {
+      break;
+    }
+  }
+
+  if (!copiedAny) {
+    for (ExtensionEntry ex : defaultCustomExamples()) {
+      writeCustomActionFile(ex);
+    }
+  }
+  m_saving = prevSaving;
 }
 
 QString ConfigManager::resolveConfigPath() const
@@ -395,64 +615,142 @@ bool ConfigManager::loadFromFile(const QString &filePath)
     next.excludedWindowClasses = excluded;
   }
 
-  QList<ExtensionEntry> nextAll;
+  QStringList customOrder;
+  if (root.contains(QStringLiteral("customActionOrder"))
+      && root.value(QStringLiteral("customActionOrder")).isArray()) {
+    const QJsonArray arr = root.value(QStringLiteral("customActionOrder")).toArray();
+    for (const QJsonValue &val : arr) {
+      const QString id = val.toString().trimmed();
+      if (!id.isEmpty() && !customOrder.contains(id)) {
+        customOrder.append(id);
+      }
+    }
+  }
+
+  QList<ExtensionEntry> nextBuiltins;
+  QList<ExtensionEntry> legacyInlineCustom;
   QSet<QString> seenIds;
   const QJsonArray actionsArr = root.value(QStringLiteral("actions")).toArray();
   for (const QJsonValue &val : actionsArr) {
-    const QJsonObject obj = val.toObject();
-    const QString id = obj.value(QStringLiteral("id")).toString();
-    if (id.isEmpty() || id == QStringLiteral("custom-klipper")) {
+    ExtensionEntry entry;
+    if (!parseActionObject(val.toObject(), entry, schemaVersion)) {
       continue;
     }
-    ExtensionEntry entry;
-    entry.id = id;
-    entry.name = obj.value(QStringLiteral("name")).toString();
-    entry.shortLabel = obj.value(QStringLiteral("shortLabel")).toString();
-    entry.category = obj.value(QStringLiteral("category")).toString();
-    entry.enabled = obj.value(QStringLiteral("enabled")).toBool(true);
-    entry.iconOnly = obj.contains(QStringLiteral("iconOnly"))
-      ? obj.value(QStringLiteral("iconOnly")).toBool(false)
-      : defaultIconOnlyForId(entry.id);
-    // Migrate v1 configs so tx-markdown and tx-count adopt the new icon-only defaults once
-    if (schemaVersion < 2
-        && (entry.id == QStringLiteral("tx-markdown") || entry.id == QStringLiteral("tx-count"))) {
-      entry.iconOnly = true;
+    if (seenIds.contains(entry.id)) {
+      continue;
     }
-    entry.iconKey = obj.value(QStringLiteral("iconKey")).toString();
-    entry.matchRegex = obj.value(QStringLiteral("matchRegex")).toString();
-    entry.executionKind = obj.value(QStringLiteral("executionKind")).toString();
-    entry.payload = obj.value(QStringLiteral("payload")).toString();
-    entry.outputBehavior = obj.value(QStringLiteral("outputBehavior")).toString();
     seenIds.insert(entry.id);
-    nextAll.append(entry);
+    if (entry.category == QStringLiteral("custom")) {
+      legacyInlineCustom.append(entry);
+      if (!customOrder.contains(entry.id)) {
+        customOrder.append(entry.id);
+      }
+    } else {
+      nextBuiltins.append(entry);
+    }
   }
 
   // On v1 -> v2 migration, append the 3 prefilled disabled custom examples if missing
-  if (schemaVersion < 2 && nextAll.size() > 1) {
+  if (schemaVersion < 2 && (nextBuiltins.size() + legacyInlineCustom.size()) > 1) {
     for (const ExtensionEntry &ex : defaultCustomExamples()) {
       if (!seenIds.contains(ex.id)) {
-        nextAll.append(ex);
+        legacyInlineCustom.append(ex);
         seenIds.insert(ex.id);
+        if (!customOrder.contains(ex.id)) {
+          customOrder.append(ex.id);
+        }
       }
     }
   }
 
   // On v2 -> v3 migration, append new built-in detectors/transforms if missing
-  if (schemaVersion < 3 && nextAll.size() > 1) {
+  if (schemaVersion < 3 && (nextBuiltins.size() + legacyInlineCustom.size()) > 1) {
     for (const ExtensionEntry &ex : defaultV3BuiltinActions()) {
       if (!seenIds.contains(ex.id)) {
-        nextAll.append(ex);
+        nextBuiltins.append(ex);
         seenIds.insert(ex.id);
       }
     }
   }
 
+  // v4 per-file custom actions: migrate any inline custom actions to ~/.config/kpop/actions/<id>.json
+  const QString userConfigPath = defaultUserConfigPath();
+  const QString userActionsDir = defaultUserActionsDir();
+  const bool loadingUserConfig = (filePath == userConfigPath)
+    || (!QFileInfo(userConfigPath).canonicalFilePath().isEmpty()
+        && QFileInfo(filePath).canonicalFilePath() == QFileInfo(userConfigPath).canonicalFilePath());
+
+  bool migratedInlineCustom = false;
+  if (!legacyInlineCustom.isEmpty()) {
+    const bool prevSaving = m_saving;
+    m_saving = true;
+    QDir().mkpath(userActionsDir);
+    for (ExtensionEntry entry : legacyInlineCustom) {
+      entry.sourceFilePath = userActionsDir + QLatin1Char('/') + entry.id + QStringLiteral(".json");
+      if (!QFile::exists(entry.sourceFilePath)) {
+        writeCustomActionFile(entry);
+      }
+    }
+    m_saving = prevSaving;
+    migratedInlineCustom = loadingUserConfig;
+  } else {
+    seedUserActionsDirIfMissing(filePath);
+  }
+
+  QList<ExtensionEntry> loadedCustom = loadCustomActionsFromDir(userActionsDir);
+  if (loadedCustom.isEmpty() && !QDir(userActionsDir).exists()) {
+    for (const QString &sysDir : systemActionsDirs(filePath)) {
+      loadedCustom = loadCustomActionsFromDir(sysDir);
+      if (!loadedCustom.isEmpty()) {
+        break;
+      }
+    }
+  }
+
+  std::sort(loadedCustom.begin(), loadedCustom.end(), [&customOrder](const ExtensionEntry &a, const ExtensionEntry &b) {
+    const qsizetype idxA = customOrder.indexOf(a.id);
+    const qsizetype idxB = customOrder.indexOf(b.id);
+    if (idxA >= 0 && idxB >= 0) {
+      return idxA < idxB;
+    }
+    if (idxA >= 0) {
+      return true;
+    }
+    if (idxB >= 0) {
+      return false;
+    }
+    return a.name.compare(b.name, Qt::CaseInsensitive) < 0;
+  });
+
+  QList<ExtensionEntry> nextAll = nextBuiltins;
+  QStringList nextCustomOrder;
+  for (const ExtensionEntry &entry : loadedCustom) {
+    nextAll.append(entry);
+    nextCustomOrder.append(entry.id);
+  }
+
   m_settings = next;
   m_allExtensions = nextAll;
+  m_customActionOrder = nextCustomOrder;
   rebuildEnabledList();
   m_activeConfigPath = filePath;
-  Q_EMIT configReloaded();
+
+  if (migratedInlineCustom) {
+    save();
+  } else {
+    Q_EMIT configReloaded();
+  }
   return true;
+}
+
+void ConfigManager::syncCustomActionOrderFromExtensions()
+{
+  m_customActionOrder.clear();
+  for (const ExtensionEntry &entry : m_allExtensions) {
+    if (entry.category == QStringLiteral("custom")) {
+      m_customActionOrder.append(entry.id);
+    }
+  }
 }
 
 void ConfigManager::rebuildEnabledList()
@@ -621,21 +919,18 @@ bool ConfigManager::save()
     excluded.append(cls);
   }
 
+  QJsonArray customOrderArr;
+  syncCustomActionOrderFromExtensions();
+  for (const QString &id : m_customActionOrder) {
+    customOrderArr.append(id);
+  }
+
   QJsonArray actions;
   for (const ExtensionEntry &entry : m_allExtensions) {
-    QJsonObject obj;
-    obj.insert(QStringLiteral("id"), entry.id);
-    obj.insert(QStringLiteral("name"), entry.name);
-    obj.insert(QStringLiteral("shortLabel"), entry.shortLabel);
-    obj.insert(QStringLiteral("category"), entry.category);
-    obj.insert(QStringLiteral("enabled"), entry.enabled);
-    obj.insert(QStringLiteral("iconOnly"), entry.iconOnly);
-    obj.insert(QStringLiteral("iconKey"), entry.iconKey);
-    obj.insert(QStringLiteral("matchRegex"), entry.matchRegex);
-    obj.insert(QStringLiteral("executionKind"), entry.executionKind);
-    obj.insert(QStringLiteral("payload"), entry.payload);
-    obj.insert(QStringLiteral("outputBehavior"), entry.outputBehavior);
-    actions.append(obj);
+    if (entry.category == QStringLiteral("custom")) {
+      continue;
+    }
+    actions.append(extensionToJson(entry));
   }
 
   QJsonObject root;
@@ -646,6 +941,7 @@ bool ConfigManager::save()
   root.insert(QStringLiteral("wayland"), wayland);
   root.insert(QStringLiteral("allowedWindowClasses"), allowed);
   root.insert(QStringLiteral("excludedWindowClasses"), excluded);
+  root.insert(QStringLiteral("customActionOrder"), customOrderArr);
   root.insert(QStringLiteral("actions"), actions);
 
   m_saving = true;
@@ -826,6 +1122,14 @@ bool ConfigManager::setActionEnabled(const QString &actionId, bool enabled)
       }
       entry.enabled = enabled;
       rebuildEnabledList();
+      if (entry.category == QStringLiteral("custom")) {
+        if (!writeCustomActionFile(entry)) {
+          return false;
+        }
+        updateWatcher(m_activeConfigPath);
+        Q_EMIT configReloaded();
+        return true;
+      }
       return save();
     }
   }
@@ -841,6 +1145,14 @@ bool ConfigManager::setActionIconOnly(const QString &actionId, bool iconOnly)
       }
       entry.iconOnly = iconOnly;
       rebuildEnabledList();
+      if (entry.category == QStringLiteral("custom")) {
+        if (!writeCustomActionFile(entry)) {
+          return false;
+        }
+        updateWatcher(m_activeConfigPath);
+        Q_EMIT configReloaded();
+        return true;
+      }
       return save();
     }
   }
@@ -941,6 +1253,11 @@ bool ConfigManager::addCustomAction(
     ? outputBehavior
     : QStringLiteral("copy");
 
+  entry.sourceFilePath = defaultUserActionsDir() + QLatin1Char('/') + entry.id + QStringLiteral(".json");
+  if (!writeCustomActionFile(entry)) {
+    return false;
+  }
+
   m_allExtensions.append(entry);
   rebuildEnabledList();
   return save();
@@ -981,8 +1298,13 @@ bool ConfigManager::updateCustomAction(
                               || outputBehavior == QStringLiteral("open"))
         ? outputBehavior
         : QStringLiteral("copy");
+      if (!writeCustomActionFile(entry)) {
+        return false;
+      }
       rebuildEnabledList();
-      return save();
+      updateWatcher(m_activeConfigPath);
+      Q_EMIT configReloaded();
+      return true;
     }
   }
   return false;
@@ -993,12 +1315,32 @@ bool ConfigManager::removeCustomAction(const QString &actionId)
   for (qsizetype i = 0; i < m_allExtensions.size(); ++i) {
     if (m_allExtensions.at(i).id == actionId
         && m_allExtensions.at(i).category == QStringLiteral("custom")) {
+      QString filePath = m_allExtensions.at(i).sourceFilePath;
+      if (filePath.isEmpty()) {
+        filePath = defaultUserActionsDir() + QLatin1Char('/') + actionId + QStringLiteral(".json");
+      }
+      const bool prevSaving = m_saving;
+      m_saving = true;
+      if (QFile::exists(filePath)) {
+        QFile::remove(filePath);
+      }
+      m_saving = prevSaving;
+
       m_allExtensions.removeAt(i);
       rebuildEnabledList();
       return save();
     }
   }
   return false;
+}
+
+bool ConfigManager::openCustomActionsFolder()
+{
+  seedUserActionsDirIfMissing(m_activeConfigPath);
+  const QString dir = defaultUserActionsDir();
+  QDir().mkpath(dir);
+  updateWatcher(m_activeConfigPath);
+  return QDesktopServices::openUrl(QUrl::fromLocalFile(dir));
 }
 
 void ConfigManager::refreshAutostartState()
@@ -1042,5 +1384,18 @@ void ConfigManager::updateWatcher(const QString &filePath)
   const QString dirPath = info.absolutePath();
   if (QDir(dirPath).exists()) {
     m_watcher.addPath(dirPath);
+  }
+
+  const QString actionsDirPath = defaultUserActionsDir();
+  QDir actionsDir(actionsDirPath);
+  if (actionsDir.exists()) {
+    m_watcher.addPath(actionsDirPath);
+    const QFileInfoList actionFiles = actionsDir.entryInfoList(
+      {QStringLiteral("*.json")},
+      QDir::Files | QDir::Readable
+    );
+    for (const QFileInfo &fi : actionFiles) {
+      m_watcher.addPath(fi.absoluteFilePath());
+    }
   }
 }

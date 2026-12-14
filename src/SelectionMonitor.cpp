@@ -37,6 +37,8 @@ SelectionMonitor::SelectionMonitor(ConfigManager *configManager, QObject *parent
   : QObject(parent)
   , m_config(configManager)
 {
+  m_gestureClock.start();
+
   m_debounceTimer.setSingleShot(true);
   connect(&m_debounceTimer, &QTimer::timeout, this, &SelectionMonitor::evaluateSelection);
 
@@ -243,6 +245,13 @@ void SelectionMonitor::onClipboardChanged(QClipboard::Mode mode)
   if (!acceptsTriggerMode(mode)) {
     return;
   }
+  if (mode == QClipboard::Selection && !m_selectionGestureActive) {
+    m_selectionGestureActive = true;
+    m_selectionStartPos = m_lastCursorPos;
+    m_selectionStartTimeMs = m_gestureClock.elapsed();
+  } else if (mode != QClipboard::Selection) {
+    m_selectionGestureActive = false;
+  }
   m_pendingMode = mode;
   m_debounceTimer.start();
 }
@@ -255,6 +264,11 @@ bool SelectionMonitor::acceptsSelectionText(const QString &text) const
 
 void SelectionMonitor::evaluateSelection()
 {
+  const bool wasSelectionDrag = (m_pendingMode == QClipboard::Selection && m_selectionGestureActive);
+  const QPoint dragStart = m_selectionStartPos;
+  const qint64 dragElapsedMs = m_gestureClock.elapsed() - m_selectionStartTimeMs;
+  m_selectionGestureActive = false;
+
   if (!isWindowAllowed()) {
     dismiss();
     return;
@@ -266,12 +280,22 @@ void SelectionMonitor::evaluateSelection()
     return;
   }
 
+  QPoint anchor = m_lastCursorPos;
+  if (wasSelectionDrag && dragElapsedMs >= 0 && dragElapsedMs <= 4000) {
+    const int dx = qAbs(m_lastCursorPos.x() - dragStart.x());
+    const int dy = qAbs(m_lastCursorPos.y() - dragStart.y());
+    if ((dx >= 8 || dy >= 8) && dx <= 1200 && dy <= 400) {
+      anchor.setX((dragStart.x() + m_lastCursorPos.x()) / 2);
+      anchor.setY(qMin(dragStart.y(), m_lastCursorPos.y()));
+    }
+  }
+
   m_lastObservedClipboardKey = makeClipboardKey(text);
   m_currentText = text;
   m_visible = true;
   Q_EMIT currentTextChanged();
   Q_EMIT visibleChanged();
-  Q_EMIT popupRequested(m_currentText, m_lastCursorPos.x(), m_lastCursorPos.y());
+  Q_EMIT popupRequested(m_currentText, anchor.x(), anchor.y());
   if (m_dismissTimeoutMs > 0 && !m_hovered) {
     m_autoDismissTimer.start(m_dismissTimeoutMs);
   } else {

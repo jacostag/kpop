@@ -1,0 +1,13 @@
+{
+  "id": "custom-base64-decode",
+  "name": "Base64 Decode",
+  "shortLabel": "B64 Dec",
+  "category": "custom",
+  "enabled": false,
+  "iconOnly": false,
+  "iconKey": "code",
+  "matchRegex": "^[A-Za-z0-9+/]{8,}={0,2}$",
+  "executionKind": "shell",
+  "payload": "printf '%s' \"$KPOP_TEXT\" | base64 -d",
+  "outputBehavior": "copy"
+}

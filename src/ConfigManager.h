@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFileSystemWatcher>
+#include <QJsonObject>
 #include <QList>
 #include <QObject>
 #include <QString>
@@ -19,6 +20,7 @@ struct ExtensionEntry {
   QString executionKind;
   QString payload;
   QString outputBehavior;
+  QString sourceFilePath;
 };
 
 struct KPopSettings {
@@ -79,6 +81,7 @@ class ConfigManager : public QObject
   Q_PROPERTY(QVariantList allActionsModel READ allActionsModel NOTIFY configReloaded)
   Q_PROPERTY(QVariantList installedAppsModel READ installedAppsModel CONSTANT)
   Q_PROPERTY(QString activeConfigPath READ activeConfigPath NOTIFY configReloaded)
+  Q_PROPERTY(QString customActionsDir READ customActionsDir NOTIFY configReloaded)
   Q_PROPERTY(bool autostartEnabled READ autostartEnabled NOTIFY autostartChanged)
 
 public:
@@ -112,6 +115,7 @@ public:
   QVariantList allActionsModel() const;
   QVariantList installedAppsModel() const;
   QString activeConfigPath() const { return m_activeConfigPath; }
+  QString customActionsDir() const { return defaultUserActionsDir(); }
   bool autostartEnabled() const { return m_autostartEnabled; }
 
   Q_INVOKABLE bool reload();
@@ -171,6 +175,7 @@ public:
     bool iconOnly
   );
   Q_INVOKABLE bool removeCustomAction(const QString &actionId);
+  Q_INVOKABLE bool openCustomActionsFolder();
   Q_INVOKABLE bool setAutostartEnabled(bool enabled);
   Q_INVOKABLE void refreshAutostartState();
 
@@ -182,16 +187,30 @@ private:
   static bool defaultIconOnlyForId(const QString &id);
   static QList<ExtensionEntry> defaultCustomExamples();
   static QList<ExtensionEntry> defaultV3BuiltinActions();
+  static QJsonObject extensionToJson(const ExtensionEntry &entry);
+  static bool parseActionObject(
+    const QJsonObject &obj,
+    ExtensionEntry &out,
+    int schemaVersion,
+    const QString &fallbackId = QString()
+  );
   static QVariantList scanInstalledApps();
   void rebuildEnabledList();
+  void syncCustomActionOrderFromExtensions();
   void updateWatcher(const QString &filePath);
   void syncKWinBridgeConfig(bool forceReloadScript = false) const;
   QString defaultUserConfigPath() const;
+  QString defaultUserActionsDir() const;
+  QStringList systemActionsDirs(const QString &configFilePath) const;
   QString resolveConfigPath() const;
+  bool writeCustomActionFile(ExtensionEntry &entry);
+  QList<ExtensionEntry> loadCustomActionsFromDir(const QString &dirPath) const;
+  void seedUserActionsDirIfMissing(const QString &configFilePath);
 
   KPopSettings m_settings;
   QList<ExtensionEntry> m_allExtensions;
   QList<ExtensionEntry> m_enabledExtensions;
+  QStringList m_customActionOrder;
   mutable QVariantList m_installedAppsCache;
   mutable bool m_installedAppsScanned = false;
   QString m_activeConfigPath;
