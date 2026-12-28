@@ -23,6 +23,12 @@
   <img alt="KPop Floating Popup Bar" src="docs/screenshots/popup-bar.png">
 </picture>
 
+### Overflow & Quick Actions Menu
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/popup-bar-menu_dark.png">
+  <img alt="KPop Overflow and Quick Actions Menu" src="docs/screenshots/popup-bar-menu.png">
+</picture>
+
 ### Settings — General
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/settings-general_dark.png">

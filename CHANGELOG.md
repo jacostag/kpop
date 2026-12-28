@@ -2,6 +2,21 @@
 
 All notable changes to **KPop** are documented in this file.
 
+## [v0.2.0] - 2026-12-27
+
+### Added
+- **Smart Popup Menu & Overflow**: The floating bar now shows up to 7 actions and tucks any extra actions into the new **⋮** menu, along with quick options to exclude the current app or open Settings.
+- **Custom Action Tools**: Adding or editing custom actions now includes an icon picker, ready-made presets (Wrap Quotes, Backticks, Translate URL, Open in Terminal), a live **Test** box to check your regex and output, and a confirmation prompt before deleting.
+- **Wayland & Input Status**: Moved LayerShell level and paste-back backend settings into **General → Wayland & Input** with a live status indicator showing whether your paste-back method is ready.
+- **Action Icons & Real Live Preview**: Every action in Settings now shows its icon, reorder arrows disable automatically at the top/bottom of each section, and the Appearance preview mirrors your actual enabled actions.
+
+### Changed
+- **Smarter Auto-Dismiss**: The floating bar now closes automatically when you switch windows or move the pointer far away (while not hovering over it).
+- **Native Plasma Look**: The popup bar now follows your Plasma accent color, adds subtle translucency with compositor blur-behind, and shows hover tooltips for abbreviated button labels.
+- **More Reliable Custom Commands**: Shell actions now run in the background without freezing the bar, alert you if a command fails, and keep intentional leading indentation when replacing text.
+- **Cleaner Controls**: Inactive trigger options are now dimmed when automatic triggers are turned off.
+- **Streamlined Packaging**: Switched Linux binary packages (Arch `-bin`, Fedora RPM, and Debian/Ubuntu DEB) to declarative nFPM packaging with cleaner automated checks.
+
 ## [v0.1.5] - 2026-12-14
 
 ### Added
