@@ -1,7 +1,7 @@
 %global debug_package %{nil}
 
 Name:           kpop
-Version:        %{?pkg_version}%{!?pkg_version:0.1.5}
+Version:        %{?pkg_version}%{!?pkg_version:0.2.0}
 Release:        1%{?dist}
 Summary:        KDE Plasma 6 Wayland floating selection toolbar with libei paste-back
 
@@ -16,6 +16,7 @@ Requires:       kf6-kglobalaccel
 Requires:       kf6-knotifications
 Requires:       kf6-kconfig
 Requires:       kf6-kstatusnotifieritem
+Requires:       kf6-kwindowsystem
 Requires:       kf6-kirigami
 Requires:       kf6-qqc2-desktop-style
 Requires:       libei

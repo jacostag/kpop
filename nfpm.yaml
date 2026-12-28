@@ -1,0 +1,104 @@
+name: kpop
+arch: amd64
+platform: linux
+version: "${VERSION}"
+release: "1"
+section: kde
+priority: optional
+maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
+description: |-
+  KDE Plasma 6 Wayland floating selection toolbar
+  Native C++20 / Qt 6 / KF6 / LayerShellQt floating selection toolbar for
+  KDE Plasma 6 on Wayland with persistent libei RemoteDesktop key injection.
+homepage: https://github.com/jacostag/kpop
+license: GPL-3.0-or-later
+
+contents:
+  - src: ./stage/usr/bin/kpop
+    dst: /usr/bin/kpop
+    file_info:
+      mode: 0755
+  - src: ./stage/usr/share/applications/org.kde.kpop.desktop
+    dst: /usr/share/applications/org.kde.kpop.desktop
+    file_info:
+      mode: 0644
+  - src: ./stage/usr/share/icons/hicolor/scalable/apps/org.kde.kpop.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/org.kde.kpop.svg
+    file_info:
+      mode: 0644
+  - src: ./stage/usr/share/kpop/
+    dst: /usr/share/kpop/
+  - src: ./stage/usr/share/kwin/scripts/kwin-kpop-cursor-bridge/
+    dst: /usr/share/kwin/scripts/kwin-kpop-cursor-bridge/
+  - src: ./LICENSE
+    dst: /usr/share/doc/kpop/copyright
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: ./LICENSE
+    dst: /usr/share/licenses/kpop/LICENSE
+    packager: rpm
+    file_info:
+      mode: 0644
+  - src: ./LICENSE
+    dst: /usr/share/licenses/kpop-bin/LICENSE
+    packager: archlinux
+    file_info:
+      mode: 0644
+
+overrides:
+  deb:
+    depends:
+      - libqt6core6t64
+      - libqt6gui6
+      - libqt6widgets6
+      - libqt6qml6
+      - libqt6quick6
+      - libqt6quickcontrols2-6
+      - libqt6dbus6
+      - libqt6network6
+      - liblayershellqtinterface6
+      - libkf6configcore6
+      - libkf6globalaccel6
+      - libkf6guiaddons6
+      - libkf6notifications6
+      - libkf6statusnotifieritem6
+      - libkf6windowsystem6
+      - qml6-module-org-kde-kirigami
+      - qml6-module-qtquick-controls
+      - qml6-module-qtquick-dialogs
+      - qml6-module-qtquick-layouts
+      - libei1
+  rpm:
+    depends:
+      - qt6-qtbase
+      - qt6-qtdeclarative
+      - layer-shell-qt
+      - kf6-kguiaddons
+      - kf6-kglobalaccel
+      - kf6-knotifications
+      - kf6-kconfig
+      - kf6-kstatusnotifieritem
+      - kf6-kwindowsystem
+      - kf6-kirigami
+      - kf6-qqc2-desktop-style
+      - libei
+  archlinux:
+    package_name: kpop-bin
+    provides:
+      - kpop
+    conflicts:
+      - kpop
+    depends:
+      - qt6-base
+      - qt6-declarative
+      - layer-shell-qt
+      - kguiaddons
+      - kglobalaccel
+      - knotifications
+      - kconfig
+      - kstatusnotifieritem
+      - kwindowsystem
+      - kirigami
+      - qqc2-desktop-style
+      - libei

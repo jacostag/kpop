@@ -1,6 +1,6 @@
 # Maintainer: jacostag <5092159+jacostag@users.noreply.github.com>
 pkgname=kpop-bin
-pkgver=0.1.5
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="KDE Plasma 6 Wayland floating selection toolbar with libei paste-back (prebuilt binary)"
 arch=('x86_64')
@@ -15,6 +15,7 @@ depends=(
   'knotifications'
   'kconfig'
   'kstatusnotifieritem'
+  'kwindowsystem'
   'kirigami'
   'qqc2-desktop-style'
   'libei'
