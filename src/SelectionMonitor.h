@@ -16,6 +16,7 @@ class SelectionMonitor : public QObject
   Q_CLASSINFO("D-Bus Interface", "org.kde.kpop.Daemon")
   Q_PROPERTY(QString currentText READ currentText NOTIFY currentTextChanged)
   Q_PROPERTY(bool visible READ visible NOTIFY visibleChanged)
+  Q_PROPERTY(QString activeWindowClass READ activeWindowClass NOTIFY activeWindowClassChanged)
   Q_PROPERTY(QStringList recentWindowClasses READ recentWindowClasses NOTIFY recentWindowClassesChanged)
 
 public:
@@ -23,6 +24,7 @@ public:
 
   QString currentText() const { return m_currentText; }
   bool visible() const { return m_visible; }
+  QString activeWindowClass() const { return m_activeWindowClass; }
   bool isExcludedWindow() const;
   bool isWindowAllowed() const;
   bool acceptsSelectionText(const QString &text) const;
@@ -43,6 +45,7 @@ public Q_SLOTS:
 Q_SIGNALS:
   void currentTextChanged();
   void visibleChanged();
+  void activeWindowClassChanged();
   void recentWindowClassesChanged();
   void popupRequested(const QString &text, int cursorX, int cursorY);
   void openSettingsRequested();
@@ -69,8 +72,10 @@ private:
   QString m_currentText;
   QString m_lastObservedClipboardKey;
   QString m_activeWindowClass;
+  QString m_popupWindowClass;
   QStringList m_recentWindowClasses;
   QPoint m_lastCursorPos{640, 360};
+  QPoint m_popupAnchorPos{640, 360};
   QPoint m_selectionStartPos;
   QElapsedTimer m_gestureClock;
   qint64 m_selectionStartTimeMs = 0;

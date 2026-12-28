@@ -15,6 +15,7 @@
 #include <QWindow>
 
 #include <KGlobalAccel>
+#include <KWindowEffects>
 #include <LayerShellQt/Window>
 
 #include "ActionRunner.h"
@@ -136,12 +137,14 @@ int runSettingsProcess(QApplication &app)
   app.setQuitOnLastWindowClosed(true);
 
   ConfigManager configManager(false);
+  ActionRunner actionRunner(&configManager, nullptr);
   UpdateChecker updateChecker;
   const QStringList recentClasses = fetchDaemonRecentWindowClasses();
 
   QQmlApplicationEngine engine;
   engine.addImageProvider(QStringLiteral("kpop-icon"), new TintedIconProvider());
   engine.rootContext()->setContextProperty(QStringLiteral("configManager"), &configManager);
+  engine.rootContext()->setContextProperty(QStringLiteral("actionRunner"), &actionRunner);
   engine.rootContext()->setContextProperty(QStringLiteral("updateChecker"), &updateChecker);
   engine.rootContext()->setContextProperty(QStringLiteral("recentWindowClasses"), recentClasses);
 
@@ -262,6 +265,7 @@ int main(int argc, char *argv[])
     popupWindow->setPersistentSceneGraph(false);
     popupWindow->create();
     applyLayerConfig(LayerShellQt::Window::get(popupWindow), configManager.settings());
+    KWindowEffects::enableBlurBehind(popupWindow, true);
 
     QObject::connect(&configManager, &ConfigManager::configReloaded, popupWindow, [&configManager, popupWindow]() {
       applyLayerConfig(LayerShellQt::Window::get(popupWindow), configManager.settings());

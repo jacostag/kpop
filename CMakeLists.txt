@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.24)
-project(kpop VERSION 0.1.5 LANGUAGES CXX)
+project(kpop VERSION 0.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -33,6 +33,7 @@ find_package(KF6 REQUIRED COMPONENTS
   GuiAddons
   Notifications
   StatusNotifierItem
+  WindowSystem
 )
 
 find_package(LayerShellQt REQUIRED)
@@ -113,9 +114,22 @@ qt_add_executable(kpop
   src/main.cpp
 )
 
+target_compile_options(kpop_core PRIVATE
+  $<$<CONFIG:Release>:-ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden>
+)
+
 target_link_libraries(kpop PRIVATE
   kpop_core
+  KF6::WindowSystem
   LayerShellQt::Interface
+)
+
+target_compile_options(kpop PRIVATE
+  $<$<CONFIG:Release>:-ffunction-sections -fdata-sections -fvisibility=hidden -fvisibility-inlines-hidden>
+)
+
+target_link_options(kpop PRIVATE
+  $<$<CONFIG:Release>:-Wl,--gc-sections -Wl,-O1 -Wl,--as-needed>
 )
 
 if(KPOP_IPO_SUPPORTED)

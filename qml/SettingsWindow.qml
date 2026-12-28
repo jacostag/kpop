@@ -62,10 +62,13 @@ Kirigami.ApplicationWindow {
     customNameField.text = ""
     customLabelField.text = ""
     customKindCombo.currentIndex = 0
+    customIconCombo.currentIndex = 0
     customPayloadField.text = ""
     customRegexField.text = ""
     customOutputCombo.currentIndex = 0
     customIconOnlyCheck.checked = false
+    testSampleField.text = ""
+    testResultBanner.visible = false
     addActionDialog.open()
   }
 
@@ -74,11 +77,40 @@ Kirigami.ApplicationWindow {
     customNameField.text = action.name || ""
     customLabelField.text = action.shortLabel || ""
     customKindCombo.currentIndex = settingsWin.indexForValue(customKindCombo.model, action.executionKind || "shell")
+    customIconCombo.currentIndex = settingsWin.indexForValue(customIconCombo.model, action.iconKey || "command")
     customPayloadField.text = action.payload || ""
     customRegexField.text = action.matchRegex || ""
     customOutputCombo.currentIndex = settingsWin.indexForValue(customOutputCombo.model, action.outputBehavior || "copy")
     customIconOnlyCheck.checked = Boolean(action.iconOnly)
+    testSampleField.text = ""
+    testResultBanner.visible = false
     addActionDialog.open()
+  }
+
+  function applyActionPreset(name, label, kind, iconKey, payload, regex, output) {
+    customNameField.text = name
+    customLabelField.text = label
+    customKindCombo.currentIndex = settingsWin.indexForValue(customKindCombo.model, kind)
+    customIconCombo.currentIndex = settingsWin.indexForValue(customIconCombo.model, iconKey)
+    customPayloadField.text = payload
+    customRegexField.text = regex
+    customOutputCombo.currentIndex = settingsWin.indexForValue(customOutputCombo.model, output)
+    testResultBanner.visible = false
+  }
+
+  function enabledPreviewActions() {
+    const out = []
+    const all = configManager.allActionsModel
+    for (let i = 0; i < all.length && out.length < 7; ++i) {
+      if (all[i].enabled) {
+        out.push({
+          icon: all[i].iconName || "",
+          label: all[i].shortLabel || all[i].name,
+          iconOnly: Boolean(all[i].iconOnly)
+        })
+      }
+    }
+    return out
   }
 
   onClosing: {
@@ -177,10 +209,33 @@ Kirigami.ApplicationWindow {
   }
 
   Kirigami.Dialog {
+    id: deleteActionDialog
+    property string targetActionId: ""
+    property string targetActionName: ""
+    title: "Delete Custom Action"
+    preferredWidth: Kirigami.Units.gridUnit * 22
+    padding: Kirigami.Units.largeSpacing
+    standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
+
+    onAccepted: {
+      if (targetActionId.length > 0) {
+        configManager.removeCustomAction(targetActionId)
+      }
+      targetActionId = ""
+      targetActionName = ""
+    }
+
+    QQC2.Label {
+      wrapMode: Text.WordWrap
+      text: "Delete \"" + deleteActionDialog.targetActionName + "\" and remove its JSON file?"
+    }
+  }
+
+  Kirigami.Dialog {
     id: addActionDialog
     property string editingActionId: ""
     title: editingActionId.length > 0 ? "Edit Custom Action" : "Add Custom Action"
-    preferredWidth: Kirigami.Units.gridUnit * 28
+    preferredWidth: Kirigami.Units.gridUnit * 32
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.Ok | Kirigami.Dialog.Cancel
 
@@ -194,7 +249,8 @@ Kirigami.ApplicationWindow {
           customPayloadField.text,
           customRegexField.text,
           customOutputCombo.currentValue,
-          customIconOnlyCheck.checked
+          customIconOnlyCheck.checked,
+          customIconCombo.currentValue
         )
       } else {
         configManager.addCustomAction(
@@ -204,7 +260,8 @@ Kirigami.ApplicationWindow {
           customPayloadField.text,
           customRegexField.text,
           customOutputCombo.currentValue,
-          customIconOnlyCheck.checked
+          customIconOnlyCheck.checked,
+          customIconCombo.currentValue
         )
       }
       editingActionId = ""
@@ -213,9 +270,47 @@ Kirigami.ApplicationWindow {
       customPayloadField.text = ""
       customRegexField.text = ""
       customIconOnlyCheck.checked = false
+      testSampleField.text = ""
+      testResultBanner.visible = false
     }
 
     Kirigami.FormLayout {
+      Flow {
+        Kirigami.FormData.label: "Presets:"
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.smallSpacing
+        visible: addActionDialog.editingActionId.length === 0
+
+        QQC2.Button {
+          text: "Wrap Quotes"
+          onClicked: settingsWin.applyActionPreset(
+            "Wrap in Double Quotes", "\"\"", "shell", "type",
+            "printf '\"%s\"' \"$KPOP_TEXT\"", "", "replace"
+          )
+        }
+        QQC2.Button {
+          text: "Backticks"
+          onClicked: settingsWin.applyActionPreset(
+            "Wrap in Backticks", "`x`", "shell", "code",
+            "printf '`%s`' \"$KPOP_TEXT\"", "", "replace"
+          )
+        }
+        QQC2.Button {
+          text: "Translate URL"
+          onClicked: settingsWin.applyActionPreset(
+            "Translate Selection", "Translate", "url", "globe",
+            "https://translate.google.com/?sl=auto&tl=en&text={{QUERY}}", "", "open"
+          )
+        }
+        QQC2.Button {
+          text: "Open in Terminal"
+          onClicked: settingsWin.applyActionPreset(
+            "Run in Konsole", "Terminal", "shell", "command",
+            "konsole --hold -e bash -c \"$KPOP_TEXT\"", "", "open"
+          )
+        }
+      }
+
       QQC2.TextField {
         id: customNameField
         Kirigami.FormData.label: "Name:"
@@ -240,6 +335,29 @@ Kirigami.ApplicationWindow {
           { label: "Shell Command ($KPOP_TEXT)", value: "shell" },
           { label: "Open URL ({{QUERY}} / {{TEXT}})", value: "url" },
           { label: "KRunner / D-Bus", value: "krunner" }
+        ]
+      }
+
+      QQC2.ComboBox {
+        id: customIconCombo
+        Kirigami.FormData.label: "Icon:"
+        Layout.fillWidth: true
+        textRole: "label"
+        valueRole: "value"
+        model: [
+          { label: "Command / Run", value: "command" },
+          { label: "Web / Globe", value: "globe" },
+          { label: "Text / Quotes", value: "type" },
+          { label: "Code / Markdown", value: "code" },
+          { label: "JSON / Braces", value: "braces" },
+          { label: "Filter / Sort", value: "filter" },
+          { label: "Link", value: "link" },
+          { label: "Search", value: "search" },
+          { label: "Clock / Time", value: "clock" },
+          { label: "Count / Hash", value: "hash" },
+          { label: "Folder", value: "folder" },
+          { label: "Mail", value: "mail" },
+          { label: "Color / Palette", value: "palette" }
         ]
       }
 
@@ -275,6 +393,54 @@ Kirigami.ApplicationWindow {
         id: customIconOnlyCheck
         Kirigami.FormData.label: "Display:"
         text: "Show as icon only in popup bar"
+      }
+
+      Kirigami.Separator {
+        Kirigami.FormData.isSection: true
+        Kirigami.FormData.label: "Test Action"
+      }
+
+      RowLayout {
+        Kirigami.FormData.label: "Sample text:"
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.smallSpacing
+
+        QQC2.TextField {
+          id: testSampleField
+          Layout.fillWidth: true
+          placeholderText: "Enter sample text to test regex & output"
+        }
+
+        QQC2.Button {
+          text: "Test"
+          icon.name: "media-playback-start"
+          onClicked: {
+            const res = actionRunner.testCustomAction(
+              customRegexField.text,
+              customKindCombo.currentValue,
+              customPayloadField.text,
+              testSampleField.text
+            )
+            testResultBanner.visible = true
+            if (!res.regexValid) {
+              testResultBanner.type = Kirigami.MessageType.Error
+              testResultBanner.text = "Invalid match regex."
+            } else if (!res.ok) {
+              testResultBanner.type = Kirigami.MessageType.Error
+              testResultBanner.text = "Failed: " + (res.stderr || ("exit " + res.exitCode))
+            } else {
+              const matchNote = res.regexMatched ? "Regex matched" : "Regex did NOT match"
+              testResultBanner.type = res.regexMatched ? Kirigami.MessageType.Positive : Kirigami.MessageType.Warning
+              testResultBanner.text = matchNote + " → " + (res.stdout || "(empty output)")
+            }
+          }
+        }
+      }
+
+      Kirigami.InlineMessage {
+        id: testResultBanner
+        Layout.fillWidth: true
+        visible: false
       }
     }
   }
@@ -385,6 +551,7 @@ Kirigami.ApplicationWindow {
 
         QQC2.ComboBox {
           id: triggerModeCombo
+          enabled: autoPopupSwitch.checked
           Kirigami.FormData.label: "Trigger mode:"
           Layout.fillWidth: true
           textRole: "label"
@@ -402,6 +569,7 @@ Kirigami.ApplicationWindow {
 
         QQC2.Switch {
           id: shakeToggle
+          enabled: autoPopupSwitch.checked
           visible: configManager.triggerMode !== "shake"
           Kirigami.FormData.label: "Mouse shake:"
           text: "Also trigger by shaking the mouse"
@@ -411,6 +579,7 @@ Kirigami.ApplicationWindow {
 
         QQC2.ComboBox {
           id: shakeSensCombo
+          enabled: autoPopupSwitch.checked
           visible: configManager.triggerMode === "shake" || shakeToggle.checked
           Kirigami.FormData.label: "Shake sensitivity:"
           Layout.fillWidth: true
@@ -628,6 +797,48 @@ Kirigami.ApplicationWindow {
 
         Kirigami.Separator {
           Kirigami.FormData.isSection: true
+          Kirigami.FormData.label: "Wayland & Input"
+        }
+
+        QQC2.ComboBox {
+          id: genLayerCombo
+          Kirigami.FormData.label: "LayerShell level:"
+          Layout.fillWidth: true
+          textRole: "label"
+          valueRole: "value"
+          model: [
+            { label: "Overlay (above fullscreen & panels)", value: "overlay" },
+            { label: "Top (above normal windows)", value: "top" }
+          ]
+          currentIndex: settingsWin.indexForValue(model, configManager.layerLevel)
+          onActivated: configManager.saveWaylandSettings(currentValue, configManager.cursorOffsetY, configManager.popupTheme, configManager.pasteBackend)
+        }
+
+        QQC2.ComboBox {
+          id: genBackendCombo
+          Kirigami.FormData.label: "Paste-back backend:"
+          Layout.fillWidth: true
+          textRole: "label"
+          valueRole: "value"
+          model: [
+            { label: "libei + RemoteDesktop Portal (native Wayland)", value: "libei" },
+            { label: "ydotool (uinput key injection)", value: "ydotool" },
+            { label: "Clipboard only (manual Ctrl+V)", value: "wlcopy" }
+          ]
+          currentIndex: settingsWin.indexForValue(model, configManager.pasteBackend)
+          onActivated: configManager.saveWaylandSettings(configManager.layerLevel, configManager.cursorOffsetY, configManager.popupTheme, currentValue)
+        }
+
+        QQC2.Label {
+          Layout.fillWidth: true
+          wrapMode: Text.WordWrap
+          text: "Status: " + configManager.pasteBackendStatus(genBackendCombo.currentValue)
+          color: Kirigami.Theme.disabledTextColor
+          font: Kirigami.Theme.smallFont
+        }
+
+        Kirigami.Separator {
+          Kirigami.FormData.isSection: true
           Kirigami.FormData.label: "Updates"
         }
 
@@ -736,6 +947,7 @@ Kirigami.ApplicationWindow {
               }
 
               Repeater {
+                id: catRepeater
                 model: settingsWin.actionsForCategory(catCard.modelData.key)
 
                 delegate: RowLayout {
@@ -743,6 +955,25 @@ Kirigami.ApplicationWindow {
                   required property int index
                   Layout.fillWidth: true
                   spacing: Kirigami.Units.smallSpacing
+
+                  Kirigami.Icon {
+                    visible: !settingsWin.isBundledIcon(modelData.iconName || "")
+                    source: settingsWin.isBundledIcon(modelData.iconName || "") ? "" : (modelData.iconName || "application-x-executable")
+                    implicitWidth: Kirigami.Units.iconSizes.small
+                    implicitHeight: Kirigami.Units.iconSizes.small
+                  }
+
+                  Image {
+                    visible: settingsWin.isBundledIcon(modelData.iconName || "")
+                    source: settingsWin.isBundledIcon(modelData.iconName || "")
+                      ? settingsWin.bundledIconUrl(modelData.iconName, Kirigami.Theme.textColor)
+                      : ""
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    sourceSize.width: 32
+                    sourceSize.height: 32
+                    smooth: true
+                  }
 
                   QQC2.Label {
                     Layout.fillWidth: true
@@ -752,6 +983,7 @@ Kirigami.ApplicationWindow {
 
                   QQC2.ToolButton {
                     icon.name: "go-up"
+                    enabled: index > 0
                     QQC2.ToolTip.visible: hovered
                     QQC2.ToolTip.text: "Move Up"
                     onClicked: configManager.moveAction(modelData.id, -1)
@@ -759,6 +991,7 @@ Kirigami.ApplicationWindow {
 
                   QQC2.ToolButton {
                     icon.name: "go-down"
+                    enabled: index < catRepeater.count - 1
                     QQC2.ToolTip.visible: hovered
                     QQC2.ToolTip.text: "Move Down"
                     onClicked: configManager.moveAction(modelData.id, 1)
@@ -788,7 +1021,11 @@ Kirigami.ApplicationWindow {
                     icon.name: "edit-delete"
                     QQC2.ToolTip.visible: hovered
                     QQC2.ToolTip.text: "Delete Custom Action"
-                    onClicked: configManager.removeCustomAction(modelData.id)
+                    onClicked: {
+                      deleteActionDialog.targetActionId = modelData.id
+                      deleteActionDialog.targetActionName = modelData.name
+                      deleteActionDialog.open()
+                    }
                   }
                 }
               }
@@ -818,10 +1055,10 @@ Kirigami.ApplicationWindow {
 
       function saveWayland() {
         configManager.saveWaylandSettings(
-          layerCombo.currentValue,
+          configManager.layerLevel,
           offsetSpin.value,
           themeCombo.currentValue,
-          backendCombo.currentValue
+          configManager.pasteBackend
         )
       }
 
@@ -861,20 +1098,6 @@ Kirigami.ApplicationWindow {
             onActivated: appearancePage.saveWayland()
           }
 
-          QQC2.ComboBox {
-            id: layerCombo
-            Kirigami.FormData.label: "LayerShell level:"
-            Layout.fillWidth: true
-            textRole: "label"
-            valueRole: "value"
-            model: [
-              { label: "Overlay (above fullscreen & panels)", value: "overlay" },
-              { label: "Top (above normal windows)", value: "top" }
-            ]
-            currentIndex: settingsWin.indexForValue(model, configManager.layerLevel)
-            onActivated: appearancePage.saveWayland()
-          }
-
           QQC2.SpinBox {
             id: offsetSpin
             Kirigami.FormData.label: "Cursor vertical offset (px):"
@@ -882,21 +1105,6 @@ Kirigami.ApplicationWindow {
             to: 120
             value: configManager.cursorOffsetY
             onValueModified: appearancePage.saveWayland()
-          }
-
-          QQC2.ComboBox {
-            id: backendCombo
-            Kirigami.FormData.label: "Paste-back backend:"
-            Layout.fillWidth: true
-            textRole: "label"
-            valueRole: "value"
-            model: [
-              { label: "libei + RemoteDesktop Portal (native Wayland)", value: "libei" },
-              { label: "ydotool (uinput key injection)", value: "ydotool" },
-              { label: "Clipboard only (manual Ctrl+V)", value: "wlcopy" }
-            ]
-            currentIndex: settingsWin.indexForValue(model, configManager.pasteBackend)
-            onActivated: appearancePage.saveWayland()
           }
 
           Kirigami.Separator {
@@ -1086,14 +1294,7 @@ Kirigami.ApplicationWindow {
                   spacing: 2
 
                   Repeater {
-                    model: [
-                      { icon: "edit-cut", label: "", iconOnly: true },
-                      { icon: "edit-copy", label: "", iconOnly: true },
-                      { icon: "edit-paste", label: "", iconOnly: true },
-                      { icon: "kpop:markdown", label: "", iconOnly: true },
-                      { icon: "kpop:count", label: "", iconOnly: true },
-                      { icon: "", label: "Search", iconOnly: false }
-                    ]
+                    model: settingsWin.enabledPreviewActions()
 
                     delegate: QQC2.Button {
                       id: prevBtn

@@ -17,8 +17,7 @@
 #include <KNotification>
 #include <KSystemClipboard>
 
-namespace {
-QString resolveFreedesktopIconName(const QString &iconKey)
+QString ActionRunner::resolveFreedesktopIconName(const QString &iconKey)
 {
   if (iconKey == QStringLiteral("copy")) return QStringLiteral("edit-copy");
   if (iconKey == QStringLiteral("scissors")) return QStringLiteral("edit-cut");
@@ -40,6 +39,16 @@ QString resolveFreedesktopIconName(const QString &iconKey)
   if (iconKey == QStringLiteral("filter")) return QStringLiteral("view-filter");
   return QStringLiteral("application-x-executable");
 }
+
+QString ActionRunner::stripTrailingNewline(QString text)
+{
+  if (text.endsWith(QLatin1Char('\n'))) {
+    text.chop(1);
+    if (text.endsWith(QLatin1Char('\r'))) {
+      text.chop(1);
+    }
+  }
+  return text;
 }
 
 ActionRunner::ActionRunner(
@@ -207,32 +216,113 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
 
     if (entry.executionKind == QStringLiteral("shell")
         || entry.executionKind == QStringLiteral("krunner")) {
-      QProcess proc;
+      auto *proc = new QProcess(this);
       QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
       env.insert(QStringLiteral("KPOP_TEXT"), selectedText);
-      proc.setProcessEnvironment(env);
+      proc->setProcessEnvironment(env);
 
       QString cmd = entry.payload;
       cmd.replace(QStringLiteral("{{TEXT}}"), trimmed);
-      proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
-      proc.waitForFinished(4000);
-      const QString stdoutText = QString::fromUtf8(proc.readAllStandardOutput()).trimmed();
+      const QString actionName = entry.name;
+      const QString outputBehavior = entry.outputBehavior;
 
-      if (!stdoutText.isEmpty()
-          && (entry.outputBehavior == QStringLiteral("copy")
-              || entry.outputBehavior == QStringLiteral("replace"))) {
-        copyToClipboard(stdoutText);
-        if (entry.outputBehavior == QStringLiteral("replace")) {
-          triggerPasteShortcut();
+      connect(
+        proc,
+        &QProcess::finished,
+        this,
+        [this, proc, actionName, outputBehavior](int exitCode, QProcess::ExitStatus exitStatus) {
+          const QString stdoutText = stripTrailingNewline(QString::fromUtf8(proc->readAllStandardOutput()));
+          const QString stderrText = QString::fromUtf8(proc->readAllStandardError()).trimmed();
+          proc->deleteLater();
+
+          if (exitStatus != QProcess::NormalExit || exitCode != 0) {
+            const QString msg = stderrText.isEmpty()
+              ? QStringLiteral("Command exited with status %1").arg(exitCode)
+              : stderrText;
+            notifyUser(QStringLiteral("%1 failed").arg(actionName), msg);
+            return;
+          }
+
+          if (!stdoutText.isEmpty()
+              && (outputBehavior == QStringLiteral("copy")
+                  || outputBehavior == QStringLiteral("replace"))) {
+            copyToClipboard(stdoutText);
+            if (outputBehavior == QStringLiteral("replace")) {
+              triggerPasteShortcut();
+            }
+          } else if (!stdoutText.isEmpty() && outputBehavior == QStringLiteral("notify")) {
+            notifyUser(actionName, stdoutText);
+          }
         }
-      } else if (!stdoutText.isEmpty() && entry.outputBehavior == QStringLiteral("notify")) {
-        notifyUser(entry.name, stdoutText);
-      }
-      return stdoutText.isEmpty() ? QStringLiteral("Done") : stdoutText;
+      );
+      connect(proc, &QProcess::errorOccurred, this, [this, proc, actionName](QProcess::ProcessError err) {
+        if (err == QProcess::FailedToStart) {
+          notifyUser(QStringLiteral("%1 failed").arg(actionName), proc->errorString());
+          proc->deleteLater();
+        }
+      });
+
+      proc->start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
+      return QStringLiteral("Running");
     }
   }
 
   return QString();
+}
+
+QVariantMap ActionRunner::testCustomAction(
+  const QString &matchRegex,
+  const QString &executionKind,
+  const QString &payload,
+  const QString &sampleText
+) const
+{
+  QVariantMap res;
+  const QString trimmedSample = sampleText.trimmed();
+  const QString trimmedRegex = matchRegex.trimmed();
+  if (trimmedRegex.isEmpty()) {
+    res.insert(QStringLiteral("regexValid"), true);
+    res.insert(QStringLiteral("regexMatched"), true);
+  } else {
+    const QRegularExpression re(trimmedRegex);
+    res.insert(QStringLiteral("regexValid"), re.isValid());
+    res.insert(QStringLiteral("regexMatched"), re.isValid() && re.match(trimmedSample).hasMatch());
+  }
+
+  if (executionKind == QStringLiteral("url")) {
+    QString target = payload;
+    if (target == QStringLiteral("{{SEARCH_ENGINE}}") && m_config) {
+      target = m_config->settings().searchEngineUrl;
+    }
+    target.replace(QStringLiteral("{{QUERY}}"), QString::fromUtf8(QUrl::toPercentEncoding(trimmedSample)));
+    target.replace(QStringLiteral("{{TEXT}}"), trimmedSample);
+    res.insert(QStringLiteral("ok"), true);
+    res.insert(QStringLiteral("stdout"), target);
+    res.insert(QStringLiteral("stderr"), QString());
+    return res;
+  }
+
+  QProcess proc;
+  QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+  env.insert(QStringLiteral("KPOP_TEXT"), sampleText);
+  proc.setProcessEnvironment(env);
+  QString cmd = payload;
+  cmd.replace(QStringLiteral("{{TEXT}}"), trimmedSample);
+  proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
+  if (!proc.waitForFinished(2000)) {
+    proc.kill();
+    res.insert(QStringLiteral("ok"), false);
+    res.insert(QStringLiteral("stdout"), QString());
+    res.insert(QStringLiteral("stderr"), QStringLiteral("Timed out after 2s"));
+    return res;
+  }
+  const int code = proc.exitCode();
+  const bool ok = (proc.exitStatus() == QProcess::NormalExit && code == 0);
+  res.insert(QStringLiteral("ok"), ok);
+  res.insert(QStringLiteral("exitCode"), code);
+  res.insert(QStringLiteral("stdout"), stripTrailingNewline(QString::fromUtf8(proc.readAllStandardOutput())));
+  res.insert(QStringLiteral("stderr"), QString::fromUtf8(proc.readAllStandardError()).trimmed());
+  return res;
 }
 
 void ActionRunner::copyToClipboard(const QString &text)

@@ -191,11 +191,31 @@ void SelectionMonitor::updatePointerContext(int x, int y, const QString &resourc
 {
   m_lastCursorPos = QPoint(x, y);
   const QString trimmed = resourceClass.trimmed();
-  m_activeWindowClass = trimmed;
+  const bool isSelf = trimmed.compare(QStringLiteral("kpop"), Qt::CaseInsensitive) == 0
+    || trimmed.compare(QStringLiteral("org.kde.kpop"), Qt::CaseInsensitive) == 0;
 
-  if (!trimmed.isEmpty()
-      && trimmed.compare(QStringLiteral("kpop"), Qt::CaseInsensitive) != 0
-      && trimmed.compare(QStringLiteral("org.kde.kpop"), Qt::CaseInsensitive) != 0
+  if (m_activeWindowClass != trimmed) {
+    m_activeWindowClass = trimmed;
+    Q_EMIT activeWindowClassChanged();
+  }
+
+  if (m_visible) {
+    if (!trimmed.isEmpty() && !isSelf && !m_popupWindowClass.isEmpty()
+        && trimmed.compare(m_popupWindowClass, Qt::CaseInsensitive) != 0) {
+      dismiss();
+      return;
+    }
+    if (!m_hovered) {
+      const int dx = x - m_popupAnchorPos.x();
+      const int dy = y - m_popupAnchorPos.y();
+      if (dx * dx + dy * dy > 250 * 250) {
+        dismiss();
+        return;
+      }
+    }
+  }
+
+  if (!trimmed.isEmpty() && !isSelf
       && !m_recentWindowClasses.contains(trimmed, Qt::CaseInsensitive)) {
     m_recentWindowClasses.prepend(trimmed);
     while (m_recentWindowClasses.size() > 25) {
@@ -287,6 +307,8 @@ void SelectionMonitor::evaluateSelection()
 
   m_lastObservedClipboardKey = makeClipboardKey(text);
   m_currentText = text;
+  m_popupAnchorPos = anchor;
+  m_popupWindowClass = m_activeWindowClass;
   m_visible = true;
   Q_EMIT currentTextChanged();
   Q_EMIT visibleChanged();
@@ -310,6 +332,8 @@ void SelectionMonitor::triggerManually()
 
   m_lastObservedClipboardKey = makeClipboardKey(text);
   m_currentText = text;
+  m_popupAnchorPos = m_lastCursorPos;
+  m_popupWindowClass = m_activeWindowClass;
   m_visible = true;
   Q_EMIT currentTextChanged();
   Q_EMIT visibleChanged();

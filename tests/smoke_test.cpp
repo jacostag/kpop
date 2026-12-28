@@ -211,6 +211,33 @@ int main(int argc, char *argv[])
     return fail("word_count mismatch");
   }
 
+  // Test testCustomAction (preserves leading indentation, validates regex)
+  {
+    const QVariantMap okRes = runner.testCustomAction(
+      QStringLiteral("^\\s*hi"),
+      QStringLiteral("shell"),
+      QStringLiteral("printf '\"%s\"\\n' \"$KPOP_TEXT\""),
+      QStringLiteral("  hi")
+    );
+    if (!okRes.value(QStringLiteral("ok")).toBool()
+        || !okRes.value(QStringLiteral("regexMatched")).toBool()
+        || okRes.value(QStringLiteral("stdout")).toString() != QStringLiteral("\"  hi\"")) {
+      return fail("testCustomAction failed to preserve indentation or match regex");
+    }
+    const QVariantMap badRegex = runner.testCustomAction(
+      QStringLiteral("[invalid"),
+      QStringLiteral("url"),
+      QStringLiteral("https://example.org/?q={{QUERY}}"),
+      QStringLiteral("hi")
+    );
+    if (badRegex.value(QStringLiteral("regexValid")).toBool()) {
+      return fail("testCustomAction did not flag invalid regex");
+    }
+    if (configManager.pasteBackendStatus(QStringLiteral("wlcopy")).isEmpty()) {
+      return fail("pasteBackendStatus(wlcopy) returned empty");
+    }
+  }
+
   // Test bundled App Icon & 4 Light/Dark Tray Icon SVGs
   for (const QString &res : {
          QStringLiteral(":/qt/qml/org/kde/kpop/qml/icons/org.kde.kpop.svg"),

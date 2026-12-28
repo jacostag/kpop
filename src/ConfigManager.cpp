@@ -1,4 +1,5 @@
 #include "ConfigManager.h"
+#include "ActionRunner.h"
 
 #include <algorithm>
 
@@ -9,6 +10,7 @@
 #include <QColor>
 #include <QCoreApplication>
 #include <QDBusConnection>
+#include <QDBusConnectionInterface>
 #include <QDBusMessage>
 #include <QDBusPendingCall>
 #include <QDesktopServices>
@@ -768,6 +770,7 @@ QVariantList ConfigManager::allActionsModel() const
     m.insert(QStringLiteral("enabled"), entry.enabled);
     m.insert(QStringLiteral("iconOnly"), entry.iconOnly);
     m.insert(QStringLiteral("iconKey"), entry.iconKey);
+    m.insert(QStringLiteral("iconName"), ActionRunner::resolveFreedesktopIconName(entry.iconKey));
     m.insert(QStringLiteral("matchRegex"), entry.matchRegex);
     m.insert(QStringLiteral("executionKind"), entry.executionKind);
     m.insert(QStringLiteral("payload"), entry.payload);
@@ -1193,7 +1196,8 @@ bool ConfigManager::addCustomAction(
   const QString &payload,
   const QString &matchRegex,
   const QString &outputBehavior,
-  bool iconOnly
+  bool iconOnly,
+  const QString &iconKey
 )
 {
   const QString trimmedName = name.trimmed();
@@ -1229,9 +1233,11 @@ bool ConfigManager::addCustomAction(
   entry.category = QStringLiteral("custom");
   entry.enabled = true;
   entry.iconOnly = iconOnly;
-  entry.iconKey = (executionKind == QStringLiteral("url"))
-    ? QStringLiteral("globe")
-    : QStringLiteral("command");
+  entry.iconKey = !iconKey.trimmed().isEmpty()
+    ? iconKey.trimmed()
+    : (executionKind == QStringLiteral("url")
+        ? QStringLiteral("globe")
+        : QStringLiteral("command"));
   entry.matchRegex = matchRegex.trimmed();
   entry.executionKind = (executionKind == QStringLiteral("url") || executionKind == QStringLiteral("krunner"))
     ? executionKind
@@ -1261,7 +1267,8 @@ bool ConfigManager::updateCustomAction(
   const QString &payload,
   const QString &matchRegex,
   const QString &outputBehavior,
-  bool iconOnly
+  bool iconOnly,
+  const QString &iconKey
 )
 {
   const QString trimmedName = name.trimmed();
@@ -1279,9 +1286,11 @@ bool ConfigManager::updateCustomAction(
       entry.executionKind = (executionKind == QStringLiteral("url") || executionKind == QStringLiteral("krunner"))
         ? executionKind
         : QStringLiteral("shell");
-      entry.iconKey = (entry.executionKind == QStringLiteral("url"))
-        ? QStringLiteral("globe")
-        : QStringLiteral("command");
+      entry.iconKey = !iconKey.trimmed().isEmpty()
+        ? iconKey.trimmed()
+        : (entry.executionKind == QStringLiteral("url")
+            ? QStringLiteral("globe")
+            : QStringLiteral("command"));
       entry.payload = trimmedPayload;
       entry.outputBehavior = (outputBehavior == QStringLiteral("replace")
                               || outputBehavior == QStringLiteral("notify")
@@ -1437,4 +1446,23 @@ void ConfigManager::updateWatcher(const QString &filePath)
       m_watcher.addPath(fi.absoluteFilePath());
     }
   }
+}
+
+QString ConfigManager::pasteBackendStatus(const QString &backend) const
+{
+  if (backend == QStringLiteral("wlcopy")) {
+    return QStringLiteral("Ready (copies to clipboard; press Ctrl+V)");
+  }
+  if (backend == QStringLiteral("ydotool")) {
+    return QStandardPaths::findExecutable(QStringLiteral("ydotool")).isEmpty()
+      ? QStringLiteral("ydotool not found in PATH")
+      : QStringLiteral("ydotool found in PATH");
+  }
+  const QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected() || !bus.interface()) {
+    return QStringLiteral("Session D-Bus unavailable");
+  }
+  return bus.interface()->isServiceRegistered(QStringLiteral("org.freedesktop.portal.Desktop"))
+    ? QStringLiteral("Ready (RemoteDesktop portal available)")
+    : QStringLiteral("xdg-desktop-portal not running");
 }

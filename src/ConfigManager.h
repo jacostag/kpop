@@ -160,7 +160,8 @@ public:
     const QString &payload,
     const QString &matchRegex,
     const QString &outputBehavior,
-    bool iconOnly
+    bool iconOnly,
+    const QString &iconKey = QString()
   );
   Q_INVOKABLE bool updateCustomAction(
     const QString &actionId,
@@ -170,12 +171,14 @@ public:
     const QString &payload,
     const QString &matchRegex,
     const QString &outputBehavior,
-    bool iconOnly
+    bool iconOnly,
+    const QString &iconKey = QString()
   );
   Q_INVOKABLE bool removeCustomAction(const QString &actionId);
   Q_INVOKABLE bool openCustomActionsFolder();
   Q_INVOKABLE bool setAutostartEnabled(bool enabled);
   Q_INVOKABLE void refreshAutostartState();
+  Q_INVOKABLE QString pasteBackendStatus(const QString &backend) const;
 
 Q_SIGNALS:
   void configReloaded();
