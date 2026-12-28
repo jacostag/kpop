@@ -65,6 +65,7 @@ jobs:
             kstatusnotifieritem kwindowsystem kirigami qqc2-desktop-style libei
 
       - name: Build tarball, Arch source pkg, and nFPM Arch -bin pkg
+        shell: bash
         run: |
           set -euo pipefail
           VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -89,7 +90,7 @@ jobs:
           tar -C stage -czf "out/kpop-${VERSION}-linux-x86_64.tar.gz" usr
 
           curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /usr/local/bin nfpm
-          sed "s/\${VERSION}/${VERSION}/g" nfpm.yaml > /tmp/nfpm.yaml
+          sed -e "s/\${VERSION}/${VERSION}/g" -e "s/^name: kpop$/name: kpop-bin/" nfpm.yaml > /tmp/nfpm.yaml
           nfpm package --config /tmp/nfpm.yaml --packager archlinux --target "out/kpop-bin-${VERSION}-1-x86_64.pkg.tar.zst"
 
           useradd -m builder
@@ -129,6 +130,7 @@ jobs:
             kf6-kconfig-devel kf6-kstatusnotifieritem-devel kf6-kwindowsystem-devel libei-devel
 
       - name: Build Fedora RPM with nFPM
+        shell: bash
         run: |
           set -euo pipefail
           VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -180,6 +182,7 @@ jobs:
             libkf6config-dev libkf6statusnotifieritem-dev libkf6windowsystem-dev libkirigami-dev libei-dev
 
       - name: Build Debian DEB with nFPM
+        shell: bash
         run: |
           set -euo pipefail
           VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)

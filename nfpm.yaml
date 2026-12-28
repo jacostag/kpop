@@ -84,7 +84,6 @@ overrides:
       - kf6-qqc2-desktop-style
       - libei
   archlinux:
-    package_name: kpop-bin
     provides:
       - kpop
     conflicts:
