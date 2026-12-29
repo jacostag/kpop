@@ -2,6 +2,11 @@
 
 All notable changes to **KPop** are documented in this file.
 
+## [v0.4.0] - 2026-12-29
+
+### Added
+- **CLI & D-Bus Controls**: You can now control the running KPop daemon from scripts, keybinds, or other tools using CLI flags (`--trigger`, `--trigger-text`, `--dismiss`, `--toggle`, `--enable`, `--disable`, `--reload`, `--run`, `--run-text`, `--quit`) or session D-Bus calls.
+
 ## [v0.3.0] - 2026-12-29
 
 ### Added
