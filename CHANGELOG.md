@@ -2,6 +2,17 @@
 
 All notable changes to **KPop** are documented in this file.
 
+## [v0.3.0] - 2026-12-29
+
+### Added
+- **Nix Flake & AUR Packaging**: Added a Nix flake (`nix build` / `nix develop`) and automated `kpop-bin` AUR release updates.
+
+### Changed
+- **Refreshed Docs & Checks**: Reorganized the README with clearer install, update, and uninstall steps, and added automated checks for workflows and shell scripts.
+
+### Fixed
+- **Safer Custom Shell Actions**: Shell commands now pass selected text exclusively through `$KPOP_TEXT` (removing raw `{{TEXT}}` substitution) and automatically time out after 30 seconds if a command hangs.
+
 ## [v0.2.0] - 2026-12-27
 
 ### Added
