@@ -34,6 +34,21 @@
 | Electron / web bars | Heavy | Usually clipboard only | Limited | High idle RAM, non-native styling |
 | **KPop** | Yes (`LayerShellQt`) | Yes (`ext-data-control-v1`) | Yes (persistent portal token) | Lightweight C++/Qt6 daemon with on-demand Settings |
 
+### Comparison with PopClip
+
+KPop brings the same instant selection-toolbar workflow to KDE Plasma 6 Wayland as PopClip on macOS.
+
+| Feature | KPop | PopClip |
+| :--- | :--- | :--- |
+| **Platform** | Linux (KDE Plasma 6 Wayland) | macOS |
+| **Price & License** | Free & open source (`GPL-3.0-or-later`) | Paid license (free trial up to 250 actions; also on Setapp) |
+| **Trigger Modes** | Highlight, Copy (`Ctrl+C`), Both, Mouse Shake, Global Shortcut | Text highlight, keyboard shortcut |
+| **Paste-Back** | Native `libei` + `xdg-desktop-portal` RemoteDesktop (persistent token) | Native macOS accessibility API |
+| **Built-in Actions** | Cut, Copy, Paste, Markdown, Count, URL/Search, and overflow `⋮` menu | Cut, Copy, Paste, Search, Open Link, Email, and more |
+| **Custom Actions** | Per-file JSON (`~/.config/kpop/actions/`), shell (`$KPOP_TEXT`), URL, KRunner, regex matching, live test box | 300+ extension directory plus custom snippets |
+| **App Rules** | Allow/exclusion rules with searchable app picker & quick **Exclude app** menu item | Per-app include/exclude rules |
+| **Appearance** | Native Breeze/Kirigami styling, Plasma accent color, blur, custom color overrides | Configurable size, position, and system styling |
+
 ## Demo
 
 <picture>
@@ -122,10 +137,25 @@ paru -S kpop-bin
 ```
 
 #### Nix (`x86_64-linux`)
+
+Install permanently into your Nix profile:
+```bash
+nix profile install github:jacostag/kpop
+```
+
+Update or remove later:
+```bash
+nix profile upgrade kpop
+nix profile remove kpop
+```
+
+Or run once / enter a development shell without installing:
 ```bash
 nix run github:jacostag/kpop
+nix develop github:jacostag/kpop
 ```
-The flake builds a pinned Release package (`nix run`) and provides a dev shell (`nix develop`). On NixOS, add KPop to `environment.systemPackages` (or `home.packages`) so Plasma can discover the bundled KWin script under `share/kwin/scripts/`.
+
+Pin a specific release tag with `github:jacostag/kpop/v0.3.0`. On NixOS, add KPop to `environment.systemPackages` (or `home.packages`) so Plasma can discover the bundled KWin script under `share/kwin/scripts/`.
 
 > **Note on AppImage, Flatpak, and Snap:** These formats are intentionally excluded because KPop integrates directly with the host KDE Plasma 6 Wayland session (`ext-data-control-v1`, `KGlobalAccel`, `kwinrc`, and a KWin 6 script). Sandboxed formats block these hooks without wide-open permissions or `classic` confinement.
 
