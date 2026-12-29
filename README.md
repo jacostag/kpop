@@ -339,12 +339,6 @@ Appears automatically when the selection looks like a Base64 string:
 
 ---
 
-## Contributing
-
-Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and checks, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
-
----
-
 ## License
 
 Licensed under the [GNU General Public License v3.0 or later](LICENSE) (`GPL-3.0-or-later`).
