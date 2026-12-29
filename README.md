@@ -5,8 +5,34 @@
 <h1 align="center">KPop — KDE Plasma 6 Wayland Selection Bar</h1>
 
 <p align="center">
+  <a href="https://github.com/jacostag/kpop/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/jacostag/kpop/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/jacostag/kpop/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/jacostag/kpop"></a>
+  <img alt="Qt 6.7+ / KF6" src="https://img.shields.io/badge/Qt%206.7%2B%20%2F%20KF6-Plasma%206%20Wayland-blue">
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-green"></a>
+</p>
+
+<p align="center">
   Native <strong>C++20 / Qt 6 / KF6 / LayerShellQt</strong> floating selection toolbar for <strong>KDE Plasma 6 on Wayland</strong>, with persistent <code>libei</code> + <code>xdg-desktop-portal</code> RemoteDesktop key injection, a native Breeze Settings window, system tray icon, mouse-shake trigger, and live-reloaded JSON configuration.
 </p>
+
+<p align="center">
+  <a href="#why-kpop">Why KPop</a> ·
+  <a href="#demo">Demo</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#installation">Install</a> ·
+  <a href="#update--uninstall">Update</a> ·
+  <a href="#custom-action-examples">Custom Actions</a> ·
+  <a href="#troubleshooting">Troubleshooting</a>
+</p>
+
+## Why KPop
+
+| Approach | Wayland native | Zero-polling trigger | Paste-back (`libei`) | Notes |
+|---|---|---|---|---|
+| Scripts + `ydotool` | Partial | No | Requires daemon/uinput | Brittle positioning and focus stealing |
+| Electron / web bars | Heavy | Usually clipboard only | Limited | High idle RAM, non-native styling |
+| **KPop** | Yes (`LayerShellQt`) | Yes (`ext-data-control-v1`) | Yes (persistent portal token) | Lightweight C++/Qt6 daemon with on-demand Settings |
 
 ## Demo
 
@@ -51,7 +77,7 @@
 
 - **Zero-Polling Wayland Detection**: Uses `KSystemClipboard` (`ext-data-control-v1`) with Klipper D-Bus fallback (`org.kde.klipper /klipper`).
 - **Flexible Trigger Modes**: Text Highlight (Primary Selection), Copy Only (`Ctrl+C`), Both, **Mouse Shake** (Low / Medium / High sensitivity), or **Global Shortcut** (`KGlobalAccel`).
-- **Non-Focus-Stealing Floating Bar**: `LayerShellQt` overlay with icon-only Cut, Copy, Paste, Markdown (`M↓`), Count (`+?` inline readout), top floating hover labels, hover-pausable auto-dismiss timer, and a `⋮` Settings button.
+- **Non-Focus-Stealing Floating Bar**: `LayerShellQt` overlay showing up to 7 actions with icon-only Cut, Copy, Paste, Markdown (`M↓`), Count (`+?` inline readout), top floating hover labels, hover-pausable auto-dismiss timer, smart dismiss on window switch or pointer move, and a `⋮` overflow & quick-actions menu (extra actions, **Exclude app**, and **Settings…**).
 - **Native Wayland Paste-Back (`libei`)**: Lazy `org.freedesktop.portal.RemoteDesktop` session (`persist_mode = 2`) with a `0600` restore token stored at `~/.config/kpop/portal-token`.
 - **System Tray, Rules & Customization**: `KStatusNotifierItem` tray icon (left-click toggles pause/resume, right-click opens Settings), native Kirigami 6 Settings window (launched on demand as a separate process to keep daemon memory low), desktop launcher (`org.kde.kpop.desktop`), custom popup colors with live preview, Allow/Exclusion Rules with searchable app picker, per-file custom actions, manual GitHub update check, and XDG Autostart (`~/.config/autostart/org.kde.kpop.desktop`).
 
@@ -87,20 +113,58 @@ sudo tar -C / -xzf kpop-*-linux-x86_64.tar.gz
 ```
 *(Or extract to `~/.local` with `tar --strip-components=1 -C ~/.local -xzf kpop-*-linux-x86_64.tar.gz`.)*
 
+#### AUR (`kpop-bin`, Arch Linux)
+Once published to the AUR:
+```bash
+yay -S kpop-bin
+# or
+paru -S kpop-bin
+```
+
+#### Nix (`x86_64-linux`)
+```bash
+nix run github:jacostag/kpop
+```
+The flake builds a pinned Release package (`nix run`) and provides a dev shell (`nix develop`). On NixOS, add KPop to `environment.systemPackages` (or `home.packages`) so Plasma can discover the bundled KWin script under `share/kwin/scripts/`.
+
+> **Note on AppImage, Flatpak, and Snap:** These formats are intentionally excluded because KPop integrates directly with the host KDE Plasma 6 Wayland session (`ext-data-control-v1`, `KGlobalAccel`, `kwinrc`, and a KWin 6 script). Sandboxed formats block these hooks without wide-open permissions or `classic` confinement.
+
 #### Start KPop (After Package Install)
 Launch **KPop** from the Plasma Application Launcher or run `kpop &`. KPop automatically enables and reloads its KWin 6 cursor bridge on startup, and you can toggle **Autostart** in **Settings → General** (writes `~/.config/autostart/org.kde.kpop.desktop`).
 
 ---
 
+### Update & Uninstall
+
+```bash
+# Arch / CachyOS / EndeavourOS
+sudo pacman -U kpop-*-x86_64.pkg.tar.zst   # update from release
+sudo pacman -R kpop                          # or: kpop-bin
+
+# Fedora KDE
+sudo dnf upgrade ./kpop-*.x86_64.rpm
+sudo dnf remove kpop
+
+# Debian Trixie / Ubuntu 25.04+
+sudo apt install ./kpop_*_amd64.deb
+sudo apt remove kpop
+
+# Source install
+./uninstall.sh
+```
+
+---
+
 ### Build & Install from Source
 
-#### 1. Install Build Dependencies
+<details>
+<summary><strong>1. Install Build Dependencies</strong> (Arch, Fedora, Debian/Ubuntu)</summary>
 
 **Arch Linux / CachyOS / EndeavourOS:**
 ```bash
 sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
   qt6-base qt6-declarative layer-shell-qt kguiaddons kglobalaccel \
-  knotifications kconfig kstatusnotifieritem kirigami \
+  knotifications kconfig kstatusnotifieritem kwindowsystem kirigami \
   qqc2-desktop-style libei
 ```
 
@@ -109,7 +173,7 @@ sudo pacman -S --needed base-devel cmake ninja extra-cmake-modules pkgconf \
 sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-config \
   qt6-qtbase-devel qt6-qtdeclarative-devel layer-shell-qt-devel \
   kf6-kguiaddons-devel kf6-kglobalaccel-devel kf6-knotifications-devel \
-  kf6-kconfig-devel kf6-kstatusnotifieritem-devel \
+  kf6-kconfig-devel kf6-kstatusnotifieritem-devel kf6-kwindowsystem-devel \
   kf6-kirigami-devel kf6-qqc2-desktop-style libei-devel
 ```
 
@@ -118,9 +182,11 @@ sudo dnf install -y gcc-c++ cmake ninja-build extra-cmake-modules pkgconf-pkg-co
 sudo apt update && sudo apt install -y build-essential cmake ninja-build \
   extra-cmake-modules pkg-config qt6-base-dev qt6-declarative-dev \
   liblayershellqtinterface-dev libkf6guiaddons-dev libkf6globalaccel-dev \
-  libkf6notifications-dev libkf6config-dev \
-  libkf6statusnotifieritem-dev libkirigami-dev libei-dev
+  libkf6notifications-dev libkf6config-dev libkf6statusnotifieritem-dev \
+  libkf6windowsystem-dev libkirigami-dev libei-dev
 ```
+
+</details>
 
 #### 2. Compile & Install
 
@@ -270,6 +336,12 @@ Appears automatically when the selection looks like a Base64 string:
 - Run in foreground with live logs: `pkill -x kpop; kpop`
 - Open Settings from CLI: `kpop --settings` (or `qdbus6 org.kde.kpop /KPop openSettings`)
 - Reset saved RemoteDesktop portal token: `rm -f ~/.config/kpop/portal-token` and restart `kpop`
+
+---
+
+## Contributing
+
+Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for local setup and checks, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ---
 

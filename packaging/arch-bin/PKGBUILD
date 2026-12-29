@@ -23,7 +23,7 @@ depends=(
 provides=('kpop')
 conflicts=('kpop')
 options=('!debug' 'strip')
-source=("kpop-${pkgver}-linux-x86_64.tar.gz")
+source=("https://github.com/jacostag/kpop/releases/download/v${pkgver}/kpop-${pkgver}-linux-x86_64.tar.gz")
 sha256sums=('SKIP')
 
 package() {

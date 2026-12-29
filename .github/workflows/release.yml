@@ -23,6 +23,7 @@ concurrency:
 
 env:
   NFPM_VERSION: "2.43.1"
+  NFPM_SHA256: "2bc2c0b4a13ddbf8ffb0e1df36c43208db6d65a38832c9fe0de097f985653267"
 
 jobs:
   test:
@@ -89,7 +90,9 @@ jobs:
 
           tar -C stage -czf "out/kpop-${VERSION}-linux-x86_64.tar.gz" usr
 
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /usr/local/bin nfpm
+          curl -fsSL -o /tmp/nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "${NFPM_SHA256}  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
           sed -e "s/\${VERSION}/${VERSION}/g" -e "s/^name: kpop$/name: kpop-bin/" nfpm.yaml > /tmp/nfpm.yaml
           nfpm package --config /tmp/nfpm.yaml --packager archlinux --target "out/kpop-bin-${VERSION}-1-x86_64.pkg.tar.zst"
 
@@ -149,7 +152,9 @@ jobs:
           if grep -Eq '\.debug_|\.symtab' < <(readelf -S stage/usr/bin/kpop); then echo "Binary has debug/symtab sections" >&2; exit 1; fi
           if grep -q "kpop smoke-test" < <(strings stage/usr/bin/kpop); then echo "Binary contains smoke-test marker" >&2; exit 1; fi
 
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /usr/local/bin nfpm
+          curl -fsSL -o /tmp/nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "${NFPM_SHA256}  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
           sed "s/\${VERSION}/${VERSION}/g" nfpm.yaml > /tmp/nfpm.yaml
           nfpm package --config /tmp/nfpm.yaml --packager rpm --target "out/kpop-${VERSION}-1.x86_64.rpm"
 
@@ -201,7 +206,9 @@ jobs:
           if grep -Eq '\.debug_|\.symtab' < <(readelf -S stage/usr/bin/kpop); then echo "Binary has debug/symtab sections" >&2; exit 1; fi
           if grep -q "kpop smoke-test" < <(strings stage/usr/bin/kpop); then echo "Binary contains smoke-test marker" >&2; exit 1; fi
 
-          curl -fsSL "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C /usr/local/bin nfpm
+          curl -fsSL -o /tmp/nfpm.tar.gz "https://github.com/goreleaser/nfpm/releases/download/v${NFPM_VERSION}/nfpm_${NFPM_VERSION}_Linux_x86_64.tar.gz"
+          echo "${NFPM_SHA256}  /tmp/nfpm.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nfpm.tar.gz -C /usr/local/bin nfpm
           sed "s/\${VERSION}/${VERSION}/g" nfpm.yaml > /tmp/nfpm.yaml
           nfpm package --config /tmp/nfpm.yaml --packager deb --target "out/kpop_${VERSION}_amd64.deb"
 
@@ -220,6 +227,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
+      version: ${{ steps.publish.outputs.version }}
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
@@ -234,16 +244,19 @@ jobs:
           merge-multiple: true
 
       - name: Publish single versioned Latest GitHub Release
+        id: publish
         run: |
           set -euo pipefail
           VERSION=$(tr -d '[:space:]' < release-packages/VERSION.txt)
           rm -f release-packages/VERSION.txt
           TAG="v${VERSION}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
           if gh release view "${TAG}" >/dev/null 2>&1; then
             IS_DRAFT="$(gh release view "${TAG}" --json isDraft --jq '.isDraft')"
             if [[ "${IS_DRAFT}" != "true" && "${{ inputs.rebuild_existing }}" != "true" ]]; then
               echo "Release ${TAG} is already published and rebuild_existing is false; skipping."
+              echo "published=false" >> "${GITHUB_OUTPUT}"
               exit 0
             fi
           fi
@@ -274,3 +287,110 @@ jobs:
               --notes-file "${NOTES_FILE}" \
               --latest
           fi
+          echo "published=true" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload SHA256SUMS artifact for AUR job
+        if: steps.publish.outputs.published == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-checksums
+          path: release-packages/SHA256SUMS.txt
+
+  aur:
+    needs: [release]
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Download release checksums
+        if: needs.release.outputs.published == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: release-checksums
+          path: checksums
+
+      - name: Install AUR packaging tools
+        run: |
+          pacman -Syu --noconfirm --needed base-devel git openssh
+
+      - name: Generate and validate kpop-bin PKGBUILD and .SRCINFO
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          VERSION="${RELEASE_VERSION}"
+          if [[ -z "${VERSION}" ]]; then
+            VERSION=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          fi
+          TARBALL="kpop-${VERSION}-linux-x86_64.tar.gz"
+          mkdir -p aur-out
+
+          if [[ -f "checksums/SHA256SUMS.txt" ]]; then
+            SHA256=$(awk -v f="${TARBALL}" '$2 == f { print $1 }' checksums/SHA256SUMS.txt)
+            test -n "${SHA256}" || { echo "Missing checksum for ${TARBALL} in SHA256SUMS.txt" >&2; exit 1; }
+          else
+            echo "No new release checksums artifact; validating template without push."
+            SHA256="0000000000000000000000000000000000000000000000000000000000000000"
+          fi
+
+          sed \
+            -e "s/^pkgver=.*/pkgver=${VERSION}/" \
+            -e "s/^sha256sums=.*/sha256sums=('${SHA256}')/" \
+            packaging/arch-bin/PKGBUILD > aur-out/PKGBUILD
+
+          if grep -q "SKIP" aur-out/PKGBUILD; then
+            echo "PKGBUILD still contains SKIP checksum" >&2
+            exit 1
+          fi
+
+          useradd -m builder
+          chown -R builder:builder aur-out
+          su - builder -c "cd '${PWD}/aur-out' && makepkg --printsrcinfo > .SRCINFO"
+          test -s aur-out/.SRCINFO
+          grep -q "pkgver = ${VERSION}" aur-out/.SRCINFO
+          grep -q "sha256sums = ${SHA256}" aur-out/.SRCINFO
+
+      - name: Upload kpop-bin AUR metadata artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: aur-kpop-bin
+          path: aur-out/*
+
+      - name: Push kpop-bin to AUR (when configured)
+        if: needs.release.outputs.published == 'true'
+        shell: bash
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${AUR_SSH_PRIVATE_KEY}" ]]; then
+            echo "AUR_SSH_PRIVATE_KEY secret is not configured; skipping push to aur.archlinux.org/kpop-bin.git."
+            exit 0
+          fi
+
+          mkdir -p "${HOME}/.ssh"
+          chmod 700 "${HOME}/.ssh"
+          printf '%s\n' "${AUR_SSH_PRIVATE_KEY}" > "${HOME}/.ssh/aur_ed25519"
+          chmod 600 "${HOME}/.ssh/aur_ed25519"
+          ssh-keyscan -t ed25519 aur.archlinux.org >> "${HOME}/.ssh/known_hosts" 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ${HOME}/.ssh/aur_ed25519 -o StrictHostKeyChecking=yes"
+
+          git clone ssh://aur@aur.archlinux.org/kpop-bin.git /tmp/aur-kpop-bin
+          cp aur-out/PKGBUILD aur-out/.SRCINFO /tmp/aur-kpop-bin/
+          cd /tmp/aur-kpop-bin
+          git config user.name "jacostag"
+          git config user.email "5092159+jacostag@users.noreply.github.com"
+
+          if git diff --quiet && git diff --cached --quiet; then
+            echo "AUR kpop-bin is already up to date for v${RELEASE_VERSION}."
+            exit 0
+          fi
+
+          git add PKGBUILD .SRCINFO
+          git commit -m "Update kpop-bin to v${RELEASE_VERSION}"
+          git push origin master
