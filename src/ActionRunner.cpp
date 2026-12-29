@@ -11,6 +11,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QTimer>
 #include <QTimeZone>
 #include <QUrl>
 
@@ -221,19 +222,32 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
       env.insert(QStringLiteral("KPOP_TEXT"), selectedText);
       proc->setProcessEnvironment(env);
 
-      QString cmd = entry.payload;
-      cmd.replace(QStringLiteral("{{TEXT}}"), trimmed);
+      const QString cmd = entry.payload;
       const QString actionName = entry.name;
       const QString outputBehavior = entry.outputBehavior;
+      auto *timeout = new QTimer(proc);
+      timeout->setSingleShot(true);
+      connect(timeout, &QTimer::timeout, this, [this, proc, actionName]() {
+        if (proc->state() != QProcess::NotRunning) {
+          proc->setProperty("kpopTimedOut", true);
+          proc->kill();
+          notifyUser(QStringLiteral("%1 failed").arg(actionName), QStringLiteral("Timed out after 30s"));
+        }
+      });
 
       connect(
         proc,
         &QProcess::finished,
         this,
-        [this, proc, actionName, outputBehavior](int exitCode, QProcess::ExitStatus exitStatus) {
+        [this, proc, timeout, actionName, outputBehavior](int exitCode, QProcess::ExitStatus exitStatus) {
+          timeout->stop();
+          const bool timedOut = proc->property("kpopTimedOut").toBool();
           const QString stdoutText = stripTrailingNewline(QString::fromUtf8(proc->readAllStandardOutput()));
           const QString stderrText = QString::fromUtf8(proc->readAllStandardError()).trimmed();
           proc->deleteLater();
+          if (timedOut) {
+            return;
+          }
 
           if (exitStatus != QProcess::NormalExit || exitCode != 0) {
             const QString msg = stderrText.isEmpty()
@@ -255,14 +269,16 @@ QString ActionRunner::executeAction(const QString &actionId, const QString &sele
           }
         }
       );
-      connect(proc, &QProcess::errorOccurred, this, [this, proc, actionName](QProcess::ProcessError err) {
+      connect(proc, &QProcess::errorOccurred, this, [this, proc, timeout, actionName](QProcess::ProcessError err) {
         if (err == QProcess::FailedToStart) {
+          timeout->stop();
           notifyUser(QStringLiteral("%1 failed").arg(actionName), proc->errorString());
           proc->deleteLater();
         }
       });
 
       proc->start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
+      timeout->start(30000);
       return QStringLiteral("Running");
     }
   }
@@ -306,9 +322,7 @@ QVariantMap ActionRunner::testCustomAction(
   QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
   env.insert(QStringLiteral("KPOP_TEXT"), sampleText);
   proc.setProcessEnvironment(env);
-  QString cmd = payload;
-  cmd.replace(QStringLiteral("{{TEXT}}"), trimmedSample);
-  proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), cmd});
+  proc.start(QStringLiteral("/bin/bash"), {QStringLiteral("-c"), payload});
   if (!proc.waitForFinished(2000)) {
     proc.kill();
     res.insert(QStringLiteral("ok"), false);

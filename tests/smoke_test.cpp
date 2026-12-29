@@ -224,6 +224,16 @@ int main(int argc, char *argv[])
         || okRes.value(QStringLiteral("stdout")).toString() != QStringLiteral("\"  hi\"")) {
       return fail("testCustomAction failed to preserve indentation or match regex");
     }
+    const QVariantMap noInject = runner.testCustomAction(
+      QString(),
+      QStringLiteral("shell"),
+      QStringLiteral("printf '%s' '{{TEXT}}'"),
+      QStringLiteral("$(echo INJECTED)")
+    );
+    if (!noInject.value(QStringLiteral("ok")).toBool()
+        || noInject.value(QStringLiteral("stdout")).toString() != QStringLiteral("{{TEXT}}")) {
+      return fail("testCustomAction expanded {{TEXT}} in shell payload");
+    }
     const QVariantMap badRegex = runner.testCustomAction(
       QStringLiteral("[invalid"),
       QStringLiteral("url"),
