@@ -38,8 +38,15 @@ public Q_SLOTS:
   void recordObservedClipboard(const QString &text);
   void setHovered(bool hovered);
   void triggerManually();
+  void triggerWithText(const QString &text);
   void dismiss();
+  void setAutoPopupEnabled(bool enabled);
+  void toggleAutoPopup();
+  void reloadConfig();
+  void runAction(const QString &actionId);
+  void runActionOnText(const QString &actionId, const QString &text);
   void openSettings();
+  void quit();
   QStringList recentWindowClasses() const { return m_recentWindowClasses; }
 
 Q_SIGNALS:
@@ -48,7 +55,9 @@ Q_SIGNALS:
   void activeWindowClassChanged();
   void recentWindowClassesChanged();
   void popupRequested(const QString &text, int cursorX, int cursorY);
+  void actionRequested(const QString &actionId, const QString &text);
   void openSettingsRequested();
+  void quitRequested();
 
 private Q_SLOTS:
   void onClipboardChanged(QClipboard::Mode mode);

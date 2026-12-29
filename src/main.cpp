@@ -1,9 +1,12 @@
+#include <cstdio>
 #include <memory>
+#include <optional>
 
 #include <QAction>
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QIcon>
 #include <QProcess>
@@ -115,6 +118,81 @@ QStringList fetchDaemonRecentWindowClasses()
   return reply.isValid() ? reply.value() : QStringList{};
 }
 
+std::optional<int> dispatchCliCommand(int argc, char *argv[])
+{
+  if (argc < 2) {
+    return std::nullopt;
+  }
+
+  const QString flag = QString::fromLocal8Bit(argv[1]);
+  QString method;
+  QVariantList args;
+
+  if (flag == QStringLiteral("--trigger")) {
+    method = QStringLiteral("triggerManually");
+  } else if (flag == QStringLiteral("--trigger-text")) {
+    if (argc < 3) {
+      std::fprintf(stderr, "kpop: --trigger-text requires a text argument\n");
+      return 1;
+    }
+    method = QStringLiteral("triggerWithText");
+    args << QString::fromLocal8Bit(argv[2]);
+  } else if (flag == QStringLiteral("--dismiss")) {
+    method = QStringLiteral("dismiss");
+  } else if (flag == QStringLiteral("--toggle")) {
+    method = QStringLiteral("toggleAutoPopup");
+  } else if (flag == QStringLiteral("--enable")) {
+    method = QStringLiteral("setAutoPopupEnabled");
+    args << true;
+  } else if (flag == QStringLiteral("--disable")) {
+    method = QStringLiteral("setAutoPopupEnabled");
+    args << false;
+  } else if (flag == QStringLiteral("--reload")) {
+    method = QStringLiteral("reloadConfig");
+  } else if (flag == QStringLiteral("--run")) {
+    if (argc < 3) {
+      std::fprintf(stderr, "kpop: --run requires an action id\n");
+      return 1;
+    }
+    method = QStringLiteral("runAction");
+    args << QString::fromLocal8Bit(argv[2]);
+  } else if (flag == QStringLiteral("--run-text")) {
+    if (argc < 4) {
+      std::fprintf(stderr, "kpop: --run-text requires an action id and text\n");
+      return 1;
+    }
+    method = QStringLiteral("runActionOnText");
+    args << QString::fromLocal8Bit(argv[2]) << QString::fromLocal8Bit(argv[3]);
+  } else if (flag == QStringLiteral("--quit")) {
+    method = QStringLiteral("quit");
+  } else {
+    return std::nullopt;
+  }
+
+  QDBusConnection bus = QDBusConnection::sessionBus();
+  if (!bus.isConnected()) {
+    std::fprintf(stderr, "kpop: D-Bus session bus is not connected\n");
+    return 1;
+  }
+  QDBusInterface daemon(
+    QStringLiteral("org.kde.kpop"),
+    QStringLiteral("/KPop"),
+    QStringLiteral("org.kde.kpop.Daemon"),
+    bus
+  );
+  if (!daemon.isValid()) {
+    std::fprintf(stderr, "kpop: daemon is not running\n");
+    return 1;
+  }
+  daemon.setTimeout(1000);
+  const QDBusMessage reply = daemon.callWithArgumentList(QDBus::Block, method, args);
+  if (reply.type() == QDBusMessage::ErrorMessage) {
+    std::fprintf(stderr, "kpop: D-Bus call failed: %s\n", qPrintable(reply.errorMessage()));
+    return 1;
+  }
+  return 0;
+}
+
 int runSettingsProcess(QApplication &app)
 {
   QDBusConnection bus = QDBusConnection::sessionBus();
@@ -195,6 +273,9 @@ int main(int argc, char *argv[])
     if (arg == QStringLiteral("--settings")) {
       return runSettingsProcess(app);
     }
+  }
+  if (const auto cliResult = dispatchCliCommand(argc, argv)) {
+    return *cliResult;
   }
 
   // Single-instance guard: if kpop daemon is already running, open Settings and exit
@@ -360,6 +441,15 @@ int main(int argc, char *argv[])
   // Launch Settings in a dedicated child process so closing it returns 100% of Kirigami RAM to OS
   QObject::connect(&tray, &TrayController::openSettingsRequested, &app, launchSettingsProcess);
   QObject::connect(&monitor, &SelectionMonitor::openSettingsRequested, &app, launchSettingsProcess);
+  QObject::connect(
+    &monitor,
+    &SelectionMonitor::actionRequested,
+    &runner,
+    [&runner](const QString &actionId, const QString &text) {
+      runner.executeAction(actionId, text);
+    }
+  );
+  QObject::connect(&monitor, &SelectionMonitor::quitRequested, &app, &QCoreApplication::quit);
 
   return app.exec();
 }

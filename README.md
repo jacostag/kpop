@@ -361,6 +361,31 @@ Appears automatically when the selection looks like a Base64 string:
 
 ---
 
+## IPC Controls (CLI & D-Bus)
+
+The running daemon registers `org.kde.kpop` at `/KPop` on the session bus (interface `org.kde.kpop.Daemon`). All commands are fire-and-forget; CLI flags exit `1` if the daemon is not running.
+
+| CLI Flag | D-Bus Method | Behavior |
+|---|---|---|
+| `kpop --trigger` | `triggerManually()` | Show bar for current selection/clipboard |
+| `kpop --trigger-text <text>` | `triggerWithText(text)` | Show bar for `<text>` (bypasses window/length filters) |
+| `kpop --dismiss` | `dismiss()` | Hide the bar |
+| `kpop --toggle` | `toggleAutoPopup()` | Toggle auto-popup on/off |
+| `kpop --enable` / `--disable` | `setAutoPopupEnabled(bool)` | Enable or disable auto-popup |
+| `kpop --reload` | `reloadConfig()` | Reload config and custom actions |
+| `kpop --run <actionId>` | `runAction(actionId)` | Run action on current text (falls back to selection/clipboard) |
+| `kpop --run-text <id> <text>` | `runActionOnText(id, text)` | Run action directly on `<text>` |
+| `kpop --settings` | `openSettings()` | Open or raise Settings window |
+| `kpop --quit` | `quit()` | Exit the daemon cleanly |
+
+Example using `qdbus6`:
+```bash
+qdbus6 org.kde.kpop /KPop org.kde.kpop.Daemon.toggleAutoPopup
+qdbus6 org.kde.kpop /KPop org.kde.kpop.Daemon.runActionOnText tx-uppercase "hello kde"
+```
+
+---
+
 ## Troubleshooting
 
 - Run in foreground with live logs: `pkill -x kpop; kpop`

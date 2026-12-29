@@ -305,6 +305,49 @@ int main(int argc, char *argv[])
     return fail("Failed to load SettingsWindow QML");
   }
 
+  // Test IPC control slots on SelectionMonitor
+  {
+    int quitCount = 0;
+    QString lastActionId;
+    QString lastActionText;
+    QObject::connect(&monitor, &SelectionMonitor::quitRequested, &monitor, [&]() { ++quitCount; });
+    QObject::connect(
+      &monitor,
+      &SelectionMonitor::actionRequested,
+      &monitor,
+      [&](const QString &id, const QString &text) {
+        lastActionId = id;
+        lastActionText = text;
+      }
+    );
+
+    monitor.triggerWithText(QStringLiteral("x"));
+    if (!monitor.visible() || monitor.currentText() != QStringLiteral("x")) {
+      return fail("triggerWithText did not show bar or bypass minChars");
+    }
+    monitor.runAction(QStringLiteral("core-copy"));
+    if (lastActionId != QStringLiteral("core-copy") || lastActionText != QStringLiteral("x")) {
+      return fail("runAction did not emit actionRequested with currentText");
+    }
+    monitor.runActionOnText(QStringLiteral("tx-uppercase"), QStringLiteral("kpop"));
+    if (lastActionId != QStringLiteral("tx-uppercase") || lastActionText != QStringLiteral("kpop")) {
+      return fail("runActionOnText did not emit actionRequested");
+    }
+    monitor.setAutoPopupEnabled(false);
+    if (configManager.autoPopupEnabled() || monitor.visible()) {
+      return fail("setAutoPopupEnabled(false) did not disable auto-popup and dismiss");
+    }
+    monitor.toggleAutoPopup();
+    if (!configManager.autoPopupEnabled()) {
+      return fail("toggleAutoPopup did not re-enable auto-popup");
+    }
+    monitor.reloadConfig();
+    monitor.quit();
+    if (quitCount != 1) {
+      return fail("quit did not emit quitRequested");
+    }
+  }
+
   // Test TrayController creation & clean teardown
   {
     TrayController tray(&configManager, &monitor);

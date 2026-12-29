@@ -324,8 +324,11 @@ void SelectionMonitor::triggerManually()
 {
   const QString primaryText = readSystemClipboardText(QClipboard::Selection);
   const QString clipboardText = readSystemClipboardText(QClipboard::Clipboard);
-  const QString text = resolveSelectionCandidate(primaryText, clipboardText, true);
+  triggerWithText(resolveSelectionCandidate(primaryText, clipboardText, true));
+}
 
+void SelectionMonitor::triggerWithText(const QString &text)
+{
   if (text.trimmed().isEmpty()) {
     return;
   }
@@ -356,9 +359,59 @@ void SelectionMonitor::dismiss()
   Q_EMIT visibleChanged();
 }
 
+void SelectionMonitor::setAutoPopupEnabled(bool enabled)
+{
+  if (m_config) {
+    m_config->setAutoPopupEnabled(enabled);
+  }
+}
+
+void SelectionMonitor::toggleAutoPopup()
+{
+  if (m_config) {
+    m_config->setAutoPopupEnabled(!m_config->autoPopupEnabled());
+  }
+}
+
+void SelectionMonitor::reloadConfig()
+{
+  if (m_config) {
+    m_config->reload();
+  }
+}
+
+void SelectionMonitor::runAction(const QString &actionId)
+{
+  if (actionId.trimmed().isEmpty()) {
+    return;
+  }
+  QString text = m_currentText;
+  if (text.trimmed().isEmpty()) {
+    const QString primaryText = readSystemClipboardText(QClipboard::Selection);
+    const QString clipboardText = readSystemClipboardText(QClipboard::Clipboard);
+    text = resolveSelectionCandidate(primaryText, clipboardText, true);
+  }
+  if (!text.trimmed().isEmpty()) {
+    Q_EMIT actionRequested(actionId, text);
+  }
+}
+
+void SelectionMonitor::runActionOnText(const QString &actionId, const QString &text)
+{
+  if (actionId.trimmed().isEmpty() || text.trimmed().isEmpty()) {
+    return;
+  }
+  Q_EMIT actionRequested(actionId, text);
+}
+
 void SelectionMonitor::openSettings()
 {
   Q_EMIT openSettingsRequested();
+}
+
+void SelectionMonitor::quit()
+{
+  Q_EMIT quitRequested();
 }
 
 bool SelectionMonitor::isExcludedWindow() const
