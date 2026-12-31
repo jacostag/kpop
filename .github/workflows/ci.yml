@@ -81,7 +81,7 @@ jobs:
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure -V
           ccache -s
-          qmllint qml/PopBar.qml qml/SettingsWindow.qml
+          /usr/lib/qt6/bin/qmllint qml/PopBar.qml qml/SettingsWindow.qml
           desktop-file-validate build/org.kde.kpop.desktop
 
   nix:
