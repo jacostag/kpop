@@ -7,3 +7,4 @@ compile_commands.json
 *.autosave
 *~
 .DS_Store
+graphify-out/

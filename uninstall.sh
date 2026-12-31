@@ -21,5 +21,6 @@ echo "==> Removing installed binary and desktop entry"
 rm -f "${HOME}/.local/bin/${APP_BIN}"
 rm -f "${HOME}/.local/share/applications/org.kde.${APP_BIN}.desktop"
 rm -f "${HOME}/.local/share/icons/hicolor/scalable/apps/org.kde.${APP_BIN}.svg"
+rm -rf "${HOME}/.local/share/${APP_BIN}"
 
 echo "Done. User configuration remains in ~/.config/${APP_BIN} if you want to keep your actions."

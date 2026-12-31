@@ -13,6 +13,7 @@ PACKAGES=(
   cmake
   ninja
   extra-cmake-modules
+  pkgconf
   qt6-base
   qt6-declarative
   layer-shell-qt
@@ -21,6 +22,7 @@ PACKAGES=(
   knotifications
   kconfig
   kstatusnotifieritem
+  kwindowsystem
   kirigami
   qqc2-desktop-style
   libei

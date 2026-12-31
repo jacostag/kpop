@@ -151,16 +151,29 @@ install(DIRECTORY kwin-helper/ DESTINATION ${KDE_INSTALL_DATADIR}/kwin/scripts/k
 
 include(CTest)
 if(BUILD_TESTING)
+  find_package(Qt6 6.7 REQUIRED COMPONENTS Test)
   qt_add_executable(kpop_smoke_test
     tests/smoke_test.cpp
   )
   target_link_libraries(kpop_smoke_test PRIVATE
     kpop_core
+    Qt6::Test
   )
   add_test(NAME kpop_smoke_test COMMAND $<TARGET_FILE:kpop_smoke_test>)
   set_tests_properties(kpop_smoke_test PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;KPOP_TEST_CONFIG=${CMAKE_CURRENT_SOURCE_DIR}/config/extensions.json"
   )
+
+  find_program(DBUS_RUN_SESSION dbus-run-session)
+  if(DBUS_RUN_SESSION)
+    add_test(
+      NAME kpop_cli_ipc_test
+      COMMAND ${DBUS_RUN_SESSION} -- ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_ipc_test.sh $<TARGET_FILE:kpop>
+    )
+    set_tests_properties(kpop_cli_ipc_test PROPERTIES
+      TIMEOUT 30
+    )
+  endif()
 endif()
 
 feature_summary(WHAT ALL FATAL_ON_MISSING_REQUIRED_PACKAGES)

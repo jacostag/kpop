@@ -3,10 +3,16 @@ name: CI Smoke Tests
 on:
   pull_request:
     branches: [main]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint:
@@ -15,36 +21,68 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Run actionlint and shellcheck
+      - name: Run actionlint, shellcheck, and version-sync check
         shell: bash
         run: |
           set -euo pipefail
           ACTIONLINT_VERSION="1.7.12"
-          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin actionlint
+          ACTIONLINT_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          curl -fsSL -o /tmp/actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /usr/local/bin actionlint
+
           actionlint .github/workflows/*.yml
-          shellcheck install.sh uninstall.sh
+          shellcheck install.sh uninstall.sh .github/scripts/*.sh tests/cli_ipc_test.sh
+
+          CMAKE_VER=$(sed -n 's/^project(kpop VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          for pkgbuild in packaging/arch/PKGBUILD packaging/arch-bin/PKGBUILD; do
+            PKG_VER=$(sed -n 's/^pkgver=\(.*\)/\1/p' "${pkgbuild}")
+            if [[ "${CMAKE_VER}" != "${PKG_VER}" ]]; then
+              echo "Version mismatch: CMakeLists.txt has ${CMAKE_VER}, ${pkgbuild} has ${PKG_VER}" >&2
+              exit 1
+            fi
+          done
 
   test:
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Restore ccache
+        uses: actions/cache@v5
+        with:
+          path: .ccache
+          key: ccache-arch-${{ hashFiles('CMakeLists.txt') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-arch-${{ hashFiles('CMakeLists.txt') }}-
+            ccache-arch-
+
       - name: Install build & test dependencies
         run: |
           pacman -Syu --noconfirm --needed \
-            base-devel cmake ninja extra-cmake-modules pkgconf \
+            base-devel cmake ninja extra-cmake-modules pkgconf ccache dbus desktop-file-utils \
             qt6-base qt6-declarative layer-shell-qt \
             kguiaddons kglobalaccel knotifications kconfig \
             kstatusnotifieritem kwindowsystem kirigami qqc2-desktop-style libei
 
-      - name: Build and run CTest smoke test
+      - name: Build and run CTest, qmllint, and desktop validation
         run: |
-          cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DBUILD_TESTING=ON \
+            -DKPOP_ENABLE_LTO=OFF \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
           cmake --build build --parallel
           ctest --test-dir build --output-on-failure -V
+          ccache -s
+          qmllint qml/PopBar.qml qml/SettingsWindow.qml
+          desktop-file-validate build/org.kde.kpop.desktop
 
   nix:
     runs-on: ubuntu-latest
